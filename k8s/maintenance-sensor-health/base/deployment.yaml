@@ -16,7 +16,7 @@ spec:
     spec:
       containers:
         - name: maintenance-sensor-health
-          image: ghcr.io/minor2627/slow-mill-sensor-health
+          image: ghcr.io/minor2627/maintenance-sensor-health
           imagePullPolicy: IfNotPresent
           ports:
             - name: http

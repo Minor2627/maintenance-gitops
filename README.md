@@ -65,7 +65,7 @@ Deployment.
 ## Containerimage en GHCR-secret
 
 De service wordt als containerimage gepubliceerd in
-`ghcr.io/minor2627/slow-mill-sensor-health`. De CI-workflow van de
+`ghcr.io/minor2627/maintenance-sensor-health`. De CI-workflow van de
 service-repository bouwt en publiceert images met de commit-SHA als tag. De
 dev-overlay pint een specifieke tag; werk die bij wanneer een nieuwe
 serviceversie moet worden uitgerold. De gekozen image-tag moet al gepubliceerd

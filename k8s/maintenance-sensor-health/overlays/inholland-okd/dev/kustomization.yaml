@@ -17,7 +17,7 @@ configMapGenerator:
       - Kafka__AlertsTopic=alerts
 
 images:
-  - name: ghcr.io/minor2627/slow-mill-sensor-health
+  - name: ghcr.io/minor2627/maintenance-sensor-health
     newTag: d11aef9d6a84e3dad0bb7b105eff5036f1582990
 
 # The GHCR pull secret is provided by the cluster-wide SealedSecret.
