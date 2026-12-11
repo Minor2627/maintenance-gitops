@@ -11,9 +11,10 @@ resources:
 configMapGenerator:
   - name: maintenance-phase-tracker-config
     literals:
+      # Kafka off until the broker and topics are ready; then set true and TELEMETRY_TOPIC
+      - KAFKA_ENABLED=false
       - KAFKA_BOOTSTRAP_SERVERS=kafka:9092
       - KAFKA_SECURITY_PROTOCOL=PLAINTEXT
-      - TELEMETRY_TOPIC=<telemetry-topic>
       - PHASE_TOPIC=maintenance.phase-changes.v1
       - LOG_LEVEL=INFO
 

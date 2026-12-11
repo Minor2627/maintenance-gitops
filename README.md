@@ -143,11 +143,16 @@ Kafka-instellingen staan in de ConfigMap van de dev-overlay:
 
 | Instelling | Waarde |
 |---|---|
+| `KAFKA_ENABLED` | `false` (zie hieronder) |
 | `KAFKA_BOOTSTRAP_SERVERS` | `kafka:9092` |
 | `KAFKA_SECURITY_PROTOCOL` | `PLAINTEXT` |
-| `TELEMETRY_TOPIC` | telemetrie-topic van de PLC |
+| `TELEMETRY_TOPIC` | telemetrie-topic van de PLC (nog niet gezet) |
 | `PHASE_TOPIC` | `maintenance.phase-changes.v1` |
 | `LOG_LEVEL` | `INFO` |
+
+Kafka staat voorlopig uit (`KAFKA_ENABLED=false`): de service start en logt bij het
+opstarten `Kafka is disabled ... no telemetry is consumed`. Zet `KAFKA_ENABLED=true`
+en `TELEMETRY_TOPIC` zodra de broker klaar is.
 
 Eisen aan de broker: beide topics bestaan vóór de start (de service maakt ze niet
 aan en stopt anders), `maintenance.phase-changes.v1` heeft `cleanup.policy=compact`,
