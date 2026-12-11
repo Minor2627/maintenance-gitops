@@ -1,0 +1,18 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: group2-slowmill-dev
+
+resources:
+  - ../../../base
+
+patches:
+  - target:
+      group: kafka.strimzi.io
+      version: v1
+      kind: KafkaNodePool
+      name: maintenance-kafka
+    patch: |-
+      - op: add
+        path: /spec/storage/volumes/0/class
+        value: berry-storage-block

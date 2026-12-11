@@ -10,7 +10,7 @@ resources:
 configMapGenerator:
   - name: maintenance-sensor-health-config
     literals:
-      - Kafka__BootstrapServers=kafka:9092
+      - Kafka__BootstrapServers=maintenance-kafka-kafka-bootstrap:9092
       - Kafka__GroupId=sensor-health
       - Kafka__PhaseTopic=maintenance.phase-changes.v1
       - Kafka__DataTopic=maintenance.sensor-status.v1
