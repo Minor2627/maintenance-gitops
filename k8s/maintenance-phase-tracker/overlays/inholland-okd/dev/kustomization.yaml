@@ -1,0 +1,34 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: group2-slowmill-dev
+
+# The ghcr-pull SealedSecret is managed by the maintenance-sensor-health application in the same namespace;
+# a second application managing it would make the two fight over it.
+resources:
+  - ../../../base
+
+configMapGenerator:
+  - name: maintenance-phase-tracker-config
+    literals:
+      - KAFKA_BOOTSTRAP_SERVERS=kafka:9092
+      - KAFKA_SECURITY_PROTOCOL=PLAINTEXT
+      - TELEMETRY_TOPIC=<telemetry-topic>
+      - PHASE_TOPIC=maintenance.phase-changes.v1
+      - LOG_LEVEL=INFO
+
+images:
+  - name: ghcr.io/minor2627/maintenance-phase-tracker
+    newTag: <commit-sha>
+
+patches:
+  - target:
+      group: apps
+      version: v1
+      kind: Deployment
+      name: maintenance-phase-tracker
+    patch: |-
+      - op: add
+        path: /spec/template/spec/imagePullSecrets
+        value:
+          - name: ghcr-pull
