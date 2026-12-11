@@ -1,7 +1,7 @@
-# Maintenance Sensor Health – GitOps
+# Maintenance – GitOps
 
-Deze repository bevat de gewenste configuratie voor de Maintenance Sensor
-Health-service op Inholland OKD. Argo CD houdt het cluster in overeenstemming
+Deze repository bevat de gewenste configuratie voor de Maintenance-services op
+Inholland OKD: Sensor Health en de PLC Phase Tracker. Argo CD houdt het cluster in overeenstemming
 met Git: pas configuratie daarom in deze repository aan en push de wijziging,
 in plaats van workloadresources handmatig in het cluster te wijzigen.
 
@@ -9,10 +9,11 @@ in plaats van workloadresources handmatig in het cluster te wijzigen.
 
 - `kustomization.yaml` – startpunt voor de PaaS-bootstrap; registreert de Argo
   CD-Application uit `argocd/`.
-- `argocd/` – Application-manifesten die aangeven welke omgeving Argo CD uitrolt.
-- `k8s/maintenance-sensor-health/base/` – basisresources voor de service.
-- `k8s/maintenance-sensor-health/overlays/inholland-okd/dev/` – configuratie
-  voor de ontwikkelomgeving op Inholland OKD.
+- `argocd/` – Application-manifesten die aangeven welke omgeving Argo CD uitrolt,
+  één per service.
+- `k8s/<service>/base/` – basisresources voor de service.
+- `k8s/<service>/overlays/inholland-okd/dev/` – configuratie voor de
+  ontwikkelomgeving op Inholland OKD.
 
 ## Uitrollen met Argo CD
 
@@ -120,3 +121,37 @@ oc apply --dry-run=server -k k8s/maintenance-sensor-health/overlays/inholland-ok
 
 De server-side dry-run controleert de manifests tegen het cluster en de
 beschikbare API-resources, waaronder de SealedSecret-CRD. Hij slaat niets op.
+
+## PLC Phase Tracker
+
+Application `maintenance-phase-tracker-dev-deploy`, resources in
+`k8s/maintenance-phase-tracker/`. Image `ghcr.io/minor2627/maintenance-phase-tracker`;
+de CI van `Minor2627/Maintenance-Phase-Tracker` pusht het bij een push naar `main`
+of een handmatige run met de commit-SHA als tag. Werk `newTag` in de dev-overlay bij
+om een nieuwe versie uit te rollen.
+
+- Eén replica met `strategy: Recreate`: de fase per converter staat in het geheugen
+  van één proces. Er is geen Service; niets roept de phase tracker aan.
+- Probes: `/health/live` (proces en telemetrie-listener) en `/health/ready`. De
+  startup-probe geeft het herstel uit het fase-topic bij het opstarten tot 2,5 minuut.
+- De root-filesystem is read-only; `/tmp` is een `emptyDir`.
+- De `ghcr-pull`-Secret komt van de Sensor Health-Application in dezelfde namespace;
+  verplaats de SealedSecret-verwijzing hierheen of naar een gedeelde Application als
+  die verdwijnt.
+
+Kafka-instellingen staan in de ConfigMap van de dev-overlay:
+
+| Instelling | Waarde |
+|---|---|
+| `KAFKA_BOOTSTRAP_SERVERS` | `kafka:9092` |
+| `KAFKA_SECURITY_PROTOCOL` | `PLAINTEXT` |
+| `TELEMETRY_TOPIC` | telemetrie-topic van de PLC |
+| `PHASE_TOPIC` | `maintenance.phase-changes.v1` |
+| `LOG_LEVEL` | `INFO` |
+
+Eisen aan de broker: beide topics bestaan vóór de start (de service maakt ze niet
+aan en stopt anders), `maintenance.phase-changes.v1` heeft `cleanup.policy=compact`,
+en transacties werken. Bij één broker betekent dat
+`transaction.state.log.replication.factor=1` en `transaction.state.log.min.isr=1`.
+Een Kafka-login (SASL) gaat in een Secret `maintenance-phase-tracker` met
+`SPRING_KAFKA_PROPERTIES_SASL_MECHANISM` en `SPRING_KAFKA_PROPERTIES_SASL_JAAS_CONFIG`.
