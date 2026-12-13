@@ -133,3 +133,128 @@ oc apply --dry-run=server -k k8s/maintenance-sensor-health/overlays/inholland-ok
 
 De server-side dry-run controleert de manifests tegen het cluster en de
 beschikbare API-resources, waaronder de SealedSecret-CRD. Hij slaat niets op.
+
+## RUL Inference Service, Alert Service en Model Registry
+
+Elke service heeft een eigen Application en dezelfde opbouw als Sensor Health:
+`k8s/<service>/base/` en `k8s/<service>/overlays/inholland-okd/dev/`.
+
+| Application | Resources | Image |
+|---|---|---|
+| `maintenance-rul-inference-service-dev-deploy` | `k8s/maintenance-rul-inference-service/` | `ghcr.io/minor2627/maintenance-rul-inference-service` |
+| `alert-service-dev-deploy` | `k8s/alert-service/` | `ghcr.io/minor2627/alert-service` |
+| `maintenance-model-registry-dev-deploy` | `k8s/maintenance-model-registry/` | `ghcr.io/minor2627/maintenance-model-registry` |
+
+De CI van elke service-repository pusht het image bij een push naar `main`, met de
+commit-SHA en `latest` als tag. De images bestaan dus pas nadat de pull request van
+de service is gemerged. De `ghcr-pull`-Secret komt van de Sensor
+Health-Application in dezelfde namespace; deze Applications verwijzen er alleen
+naar. De root-filesystem is read-only; `/tmp` is een `emptyDir`.
+
+### Secrets
+
+Er staan geen secrets in Git. Maak ze aan in `group2-slowmill-dev` (of lever ze
+als SealedSecret) vóórdat de Application wordt gesynchroniseerd:
+
+| Secret | Sleutels | Verplicht |
+|---|---|---|
+| `maintenance-rul-inference-service` | `DATABASE_URL` (`postgresql://rul_inference:<wachtwoord>@<host>:5432/maintenance`) | ja; zonder Secret start de pod niet |
+| `alert-service` | `SMTP_USERNAME`, `SMTP_PASSWORD` | nee; alleen bij een echte SMTP-server met login (niet bij Mailpit) |
+| `maintenance-model-registry` | `MLFLOW_BACKEND_STORE_URI` (`postgresql://mlflow:<wachtwoord>@<host>:5432/mlflow`) | ja; zonder Secret start de pod niet |
+
+### RUL Inference Service
+
+Leest schade en fasehistorie uit PostgreSQL (Maintenance-DB) en publiceert de
+voorspellingen op `maintenance.rul-forecasts.v1` en `RULBreach`-alerts op `alerts`.
+De service schrijft niet in de database: de DB writer van Maintenance-DB slaat de
+voorspellingen op. De login in `DATABASE_URL` heeft alleen leesrollen
+(`registry_reader`, `phase_reader`, `fatigue_reader`, `rul_reader`). Probes:
+`/health/live` en `/health/ready`.
+
+| Instelling | Waarde |
+|---|---|
+| `KAFKA_BOOTSTRAP_SERVERS` | `maintenance-kafka-kafka-bootstrap:9092` |
+| `KAFKA_SECURITY_PROTOCOL` | `PLAINTEXT` |
+| `ALERTS_TOPIC` | `alerts` |
+| `RUL_FORECASTS_TOPIC` | `maintenance.rul-forecasts.v1` |
+| `MODEL_SOURCE` | `builtin` (het ingebouwde trendmodel; de Model Registry wordt niet aangeroepen) |
+
+### Alert Service
+
+Leest `alerts` en `maintenance.phase-changes.v1` en verstuurt e-mail. Eén replica:
+de deduplicatie staat in het geheugen. Probes: `/health/live` en `/health/ready`.
+
+| Instelling | Waarde |
+|---|---|
+| `KAFKA_BOOTSTRAP_SERVERS` | `maintenance-kafka-kafka-bootstrap:9092` |
+| `KAFKA_SECURITY_PROTOCOL` | `PLAINTEXT` |
+| `GROUP_ID` | `alert-service` |
+| `KAFKA_AUTO_OFFSET_RESET` | `latest` |
+| `ALERTS_TOPIC` | `alerts` |
+| `PHASE_TOPIC` | `maintenance.phase-changes.v1` |
+| `SMTP_HOST`, `SMTP_PORT` | `mailpit`, `1025` |
+| `SMTP_STARTTLS` | `false` |
+| `MAIL_FROM` | `alerts@slowmill.local` |
+
+De ontvangers staan in `routing.yaml` in de dev-overlay; het zijn voorbeeldadressen
+(`example.org`).
+
+#### Mailpit (alleen dev)
+
+De dev-overlay bevat Mailpit (`mailpit.yaml`): een SMTP-server die elke mail van
+de Alert Service opvangt en in een web-UI toont. Er wordt niets afgeleverd bij
+een echte mailbox, dus de voorbeeldadressen kunnen blijven staan. Service
+`mailpit`: SMTP op poort `1025`, web-UI op `8025`. De mails staan in `/tmp` en
+zijn weg na een herstart van de pod.
+
+De web-UI bekijken:
+
+```sh
+oc port-forward svc/mailpit 8025:8025 -n group2-slowmill-dev
+# http://localhost:8025
+```
+
+Voor een demo staat onderaan `mailpit.yaml` een Route als voorbeeld
+(uitgecommentarieerd). De web-UI heeft geen login en toont elke mail: zet de
+Route alleen aan voor de demo.
+
+Een echte SMTP-server is een productie-instelling: zet in de overlay van die
+omgeving `SMTP_HOST`, `SMTP_PORT`, `SMTP_STARTTLS=true`, `MAIL_FROM` en de echte
+ontvangers in `routing.yaml`, laat `mailpit.yaml` weg en lever een eventuele login
+via de Secret `alert-service`.
+
+### Model Registry (optioneel)
+
+MLflow-server, alleen nodig als de RUL Inference Service een geregistreerd model
+gebruikt (`MODEL_SOURCE=mlflow` en
+`MLFLOW_TRACKING_URI=http://maintenance-model-registry`). Weglaten: haal de
+Application uit de root-`kustomization.yaml`. Eén replica met
+`strategy: Recreate`, een PVC van 2Gi (`berry-storage-block`) voor de artifacts en
+een database `mlflow` op PostgreSQL. MLflow heeft geen authenticatie: de
+NetworkPolicy laat alleen de RUL Inference Service toe; beheerders gebruiken
+`oc port-forward`.
+
+### Gedeelde resources
+
+- `k8s/kafka/base/kafka-cluster.yaml`: de RUL Inference Service en de Alert
+  Service zijn toegevoegd aan `networkPolicyPeers` van de listener; zonder die
+  regels kunnen ze de broker niet bereiken. Alle maintenance-pods hebben het label
+  `app.kubernetes.io/part-of: maintenance`; één regel op dat label kan de lijst per
+  pod vervangen.
+- `maintenance.phase-changes.v1` is niet gewijzigd. De Alert Service werkt zonder
+  compaction: hij leest alleen nieuwe berichten (`KAFKA_AUTO_OFFSET_RESET=latest`)
+  en bouwt geen toestand op uit het topic.
+- `k8s/kafka-topics/base/`: het topic `maintenance.rul-forecasts.v1` is toegevoegd
+  (zelfde opzet als de bestaande topics). Bewust zonder compaction: de key is het
+  converter-id, dus compaction zou per converter maar één onderdeel bewaren.
+- Een PostgreSQL-database (Maintenance-DB) en de DB writer van Maintenance-DB zijn
+  nodig; beide staan nog niet in deze repository. Zonder de writer komen de
+  voorspellingen niet in de database. De writer heeft ook een regel in
+  `networkPolicyPeers` nodig, en de overige topics uit
+  `Maintenance-DB/deploy/kafka/topics.yaml`.
+
+```sh
+oc kustomize k8s/maintenance-rul-inference-service/overlays/inholland-okd/dev
+oc kustomize k8s/alert-service/overlays/inholland-okd/dev
+oc kustomize k8s/maintenance-model-registry/overlays/inholland-okd/dev
+```
