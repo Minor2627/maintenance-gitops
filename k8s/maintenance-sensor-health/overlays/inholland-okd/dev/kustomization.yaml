@@ -5,7 +5,7 @@ namespace: group2-slowmill-dev
 
 resources:
   - ../../../base
-  - https://github.com/Minor2627/energy-optimisation-gitops//k8s/shared/ghcr-pull?ref=main
+  - https://github.com/Minor2627/energy-optimisation-gitops//deploy/shared/ghcr-pull?ref=main
 
 configMapGenerator:
   - name: maintenance-sensor-health-config
