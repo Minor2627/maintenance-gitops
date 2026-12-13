@@ -1,0 +1,70 @@
+apiVersion: apps/v1
+kind: Deployment
+
+metadata:
+  name: alert-service
+
+spec:
+  # one instance: deduplication of identical alerts is kept in memory
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: alert-service
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: alert-service
+    spec:
+      containers:
+        - name: alert-service
+          image: ghcr.io/minor2627/alert-service
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          envFrom:
+            - configMapRef:
+                name: alert-service-config
+            # SMTP login, only when the relay asks for one; created outside Git (see README)
+            - secretRef:
+                name: alert-service
+                optional: true
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: http
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: http
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+            seccompProfile:
+              type: RuntimeDefault
+          volumeMounts:
+            - name: routing
+              mountPath: /etc/alert-service
+              readOnly: true
+            # the root filesystem is read-only; HOME is /tmp in the image
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: routing
+          configMap:
+            name: alert-service-routing
+        - name: tmp
+          emptyDir: {}
