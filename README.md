@@ -205,18 +205,18 @@ een database `mlflow` op PostgreSQL. MLflow heeft geen authenticatie: de
 NetworkPolicy laat alleen de RUL Inference Service toe; beheerders gebruiken
 `oc port-forward`.
 
-### Nodig van de gedeelde resources
+### Gedeelde resources
 
-Deze services zijn toegevoegd zonder de bestaande Kafka-resources te wijzigen. Om
-ze te laten werken is nog nodig:
-
-- `k8s/kafka/base/kafka-cluster.yaml`: de listener laat via `networkPolicyPeers`
-  alleen de Sensor Health-pod toe. De RUL Inference Service en de Alert Service
-  moeten daar worden toegevoegd, anders kunnen ze de broker niet bereiken.
-- `maintenance.phase-changes.v1`: `cleanup.policy=compact,delete` (key
-  `converterId`), zodat de laatste fase per converter bewaard blijft.
-- Een PostgreSQL-database (Maintenance-DB) in de namespace; die staat nog niet in
-  deze repository.
+- `k8s/kafka/base/kafka-cluster.yaml`: de RUL Inference Service en de Alert
+  Service zijn toegevoegd aan `networkPolicyPeers` van de listener; zonder die
+  regels kunnen ze de broker niet bereiken. Alle maintenance-pods hebben het label
+  `app.kubernetes.io/part-of: maintenance`; één regel op dat label kan de lijst per
+  pod vervangen.
+- `maintenance.phase-changes.v1` is niet gewijzigd. De Alert Service werkt zonder
+  compaction: hij leest alleen nieuwe berichten (`KAFKA_AUTO_OFFSET_RESET=latest`)
+  en bouwt geen toestand op uit het topic.
+- Een PostgreSQL-database (Maintenance-DB) in de namespace is nodig voor de RUL
+  Inference Service; die staat nog niet in deze repository.
 
 ```sh
 oc kustomize k8s/maintenance-rul-inference-service/overlays/inholland-okd/dev
