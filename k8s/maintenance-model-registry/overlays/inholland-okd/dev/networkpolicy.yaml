@@ -1,0 +1,22 @@
+# MLflow has no authentication: only the RUL Inference Service may reach it.
+# Admins use "oc port-forward", which is not subject to this policy.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+
+metadata:
+  name: maintenance-model-registry
+
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: maintenance-model-registry
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: maintenance-rul-inference-service
+      ports:
+        - protocol: TCP
+          port: 5000
