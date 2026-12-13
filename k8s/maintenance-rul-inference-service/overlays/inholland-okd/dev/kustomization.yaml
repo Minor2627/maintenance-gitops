@@ -14,6 +14,8 @@ configMapGenerator:
       - KAFKA_BOOTSTRAP_SERVERS=maintenance-kafka-kafka-bootstrap:9092
       - KAFKA_SECURITY_PROTOCOL=PLAINTEXT
       - ALERTS_TOPIC=alerts
+      # read by the Maintenance-DB writer, which stores the forecasts in PostgreSQL
+      - RUL_FORECASTS_TOPIC=maintenance.rul-forecasts.v1
       # builtin: the trend model inside the service; the Model Registry is not contacted
       - MODEL_SOURCE=builtin
       - LOG_LEVEL=INFO

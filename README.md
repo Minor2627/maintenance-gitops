@@ -164,15 +164,19 @@ als SealedSecret) vóórdat de Application wordt gesynchroniseerd:
 
 ### RUL Inference Service
 
-Leest schade en fasehistorie uit PostgreSQL (Maintenance-DB) en schrijft de
-voorspellingen daar terug; Kafka wordt alleen gebruikt om `RULBreach`-alerts te
-publiceren. Probes: `/health/live` en `/health/ready`.
+Leest schade en fasehistorie uit PostgreSQL (Maintenance-DB) en publiceert de
+voorspellingen op `maintenance.rul-forecasts.v1` en `RULBreach`-alerts op `alerts`.
+De service schrijft niet in de database: de DB writer van Maintenance-DB slaat de
+voorspellingen op. De login in `DATABASE_URL` heeft alleen leesrollen
+(`registry_reader`, `phase_reader`, `fatigue_reader`, `rul_reader`). Probes:
+`/health/live` en `/health/ready`.
 
 | Instelling | Waarde |
 |---|---|
 | `KAFKA_BOOTSTRAP_SERVERS` | `maintenance-kafka-kafka-bootstrap:9092` |
 | `KAFKA_SECURITY_PROTOCOL` | `PLAINTEXT` |
 | `ALERTS_TOPIC` | `alerts` |
+| `RUL_FORECASTS_TOPIC` | `maintenance.rul-forecasts.v1` |
 | `MODEL_SOURCE` | `builtin` (het ingebouwde trendmodel; de Model Registry wordt niet aangeroepen) |
 
 ### Alert Service
@@ -240,8 +244,14 @@ NetworkPolicy laat alleen de RUL Inference Service toe; beheerders gebruiken
 - `maintenance.phase-changes.v1` is niet gewijzigd. De Alert Service werkt zonder
   compaction: hij leest alleen nieuwe berichten (`KAFKA_AUTO_OFFSET_RESET=latest`)
   en bouwt geen toestand op uit het topic.
-- Een PostgreSQL-database (Maintenance-DB) in de namespace is nodig voor de RUL
-  Inference Service; die staat nog niet in deze repository.
+- `k8s/kafka-topics/base/`: het topic `maintenance.rul-forecasts.v1` is toegevoegd
+  (zelfde opzet als de bestaande topics). Bewust zonder compaction: de key is het
+  converter-id, dus compaction zou per converter maar één onderdeel bewaren.
+- Een PostgreSQL-database (Maintenance-DB) en de DB writer van Maintenance-DB zijn
+  nodig; beide staan nog niet in deze repository. Zonder de writer komen de
+  voorspellingen niet in de database. De writer heeft ook een regel in
+  `networkPolicyPeers` nodig, en de overige topics uit
+  `Maintenance-DB/deploy/kafka/topics.yaml`.
 
 ```sh
 oc kustomize k8s/maintenance-rul-inference-service/overlays/inholland-okd/dev

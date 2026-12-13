@@ -5,3 +5,4 @@ resources:
   - maintenance-phase-changes-v1.yaml
   - maintenance-sensor-status-v1.yaml
   - alerts.yaml
+  - maintenance-rul-forecasts-v1.yaml
