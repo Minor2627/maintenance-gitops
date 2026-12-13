@@ -75,7 +75,7 @@ zijn en het pakket moet voor de cluster beschikbaar zijn.
 
 De Deployment verwijst naar de image-pull-secret `ghcr-pull`. De dev-overlay
 haalt de publieke SealedSecret-basis rechtstreeks uit
-[`Minor2627/energy-optimisation-gitops`](https://github.com/Minor2627/energy-optimisation-gitops/tree/main/k8s/shared/ghcr-pull),
+[`Minor2627/energy-optimisation-gitops`](https://github.com/Minor2627/energy-optimisation-gitops/tree/main/deploy/shared/ghcr-pull),
 branch `main`. Kustomize haalt dit manifest op tijdens het renderen. De
 clusterbrede SealedSecret kan door de controller worden ontsleuteld; Kubernetes
 maakt de resulterende Secret in `group2-slowmill-dev` aan. De versleutelde
