@@ -159,7 +159,7 @@ als SealedSecret) vóórdat de Application wordt gesynchroniseerd:
 | Secret | Sleutels | Verplicht |
 |---|---|---|
 | `maintenance-rul-inference-service` | `DATABASE_URL` (`postgresql://rul_inference:<wachtwoord>@<host>:5432/maintenance`) | ja; zonder Secret start de pod niet |
-| `alert-service` | `SMTP_USERNAME`, `SMTP_PASSWORD` | nee; alleen als de SMTP-relay een login vraagt |
+| `alert-service` | `SMTP_USERNAME`, `SMTP_PASSWORD` | nee; alleen bij een echte SMTP-server met login (niet bij Mailpit) |
 | `maintenance-model-registry` | `MLFLOW_BACKEND_STORE_URI` (`postgresql://mlflow:<wachtwoord>@<host>:5432/mlflow`) | ja; zonder Secret start de pod niet |
 
 ### RUL Inference Service
@@ -188,11 +188,36 @@ de deduplicatie staat in het geheugen. Probes: `/health/live` en `/health/ready`
 | `KAFKA_AUTO_OFFSET_RESET` | `latest` |
 | `ALERTS_TOPIC` | `alerts` |
 | `PHASE_TOPIC` | `maintenance.phase-changes.v1` |
-| `SMTP_HOST`, `MAIL_FROM` | nog niet ingevuld (placeholders) |
+| `SMTP_HOST`, `SMTP_PORT` | `mailpit`, `1025` |
+| `SMTP_STARTTLS` | `false` |
+| `MAIL_FROM` | `alerts@slowmill.local` |
 
-De ontvangers staan in `routing.yaml` in de dev-overlay; de adressen zijn
-placeholders (`example.org`). Vul de SMTP-relay, de afzender en de ontvangers in
-vóór het mergen.
+De ontvangers staan in `routing.yaml` in de dev-overlay; het zijn voorbeeldadressen
+(`example.org`).
+
+#### Mailpit (alleen dev)
+
+De dev-overlay bevat Mailpit (`mailpit.yaml`): een SMTP-server die elke mail van
+de Alert Service opvangt en in een web-UI toont. Er wordt niets afgeleverd bij
+een echte mailbox, dus de voorbeeldadressen kunnen blijven staan. Service
+`mailpit`: SMTP op poort `1025`, web-UI op `8025`. De mails staan in `/tmp` en
+zijn weg na een herstart van de pod.
+
+De web-UI bekijken:
+
+```sh
+oc port-forward svc/mailpit 8025:8025 -n group2-slowmill-dev
+# http://localhost:8025
+```
+
+Voor een demo staat onderaan `mailpit.yaml` een Route als voorbeeld
+(uitgecommentarieerd). De web-UI heeft geen login en toont elke mail: zet de
+Route alleen aan voor de demo.
+
+Een echte SMTP-server is een productie-instelling: zet in de overlay van die
+omgeving `SMTP_HOST`, `SMTP_PORT`, `SMTP_STARTTLS=true`, `MAIL_FROM` en de echte
+ontvangers in `routing.yaml`, laat `mailpit.yaml` weg en lever een eventuele login
+via de Secret `alert-service`.
 
 ### Model Registry (optioneel)
 

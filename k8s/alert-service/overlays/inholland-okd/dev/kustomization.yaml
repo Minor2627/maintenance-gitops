@@ -7,6 +7,7 @@ namespace: group2-slowmill-dev
 # same namespace; this application only refers to the resulting Secret.
 resources:
   - ../../../base
+  - mailpit.yaml
 
 configMapGenerator:
   - name: alert-service-config
@@ -18,14 +19,14 @@ configMapGenerator:
       - KAFKA_AUTO_OFFSET_RESET=latest
       - ALERTS_TOPIC=alerts
       - PHASE_TOPIC=maintenance.phase-changes.v1
-      # placeholders: fill in the SMTP relay and the sender before merging
-      - SMTP_HOST=<smtp-relay-host>
-      - SMTP_PORT=587
-      - SMTP_STARTTLS=true
-      - MAIL_FROM=<alerts@your-domain>
+      # dev: Mailpit (mailpit.yaml) catches every mail; a real SMTP server is a production setting
+      - SMTP_HOST=mailpit
+      - SMTP_PORT=1025
+      - SMTP_STARTTLS=false
+      - MAIL_FROM=alerts@slowmill.local
       - ROUTING_CONFIG=/etc/alert-service/routing.yaml
       - LOG_LEVEL=INFO
-  # recipients per alert type; the addresses in routing.yaml are placeholders (example.org)
+  # recipients per alert type; example addresses (example.org), Mailpit catches every mail
   - name: alert-service-routing
     files:
       - routing.yaml
