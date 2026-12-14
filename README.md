@@ -108,7 +108,8 @@ ConfigMap:
 
 De `maintenance-kafka-dev`-Application deployt een Strimzi Kafka-cluster in een
 eigen brokerpod in `group2-slowmill-dev`. De listener is intern en de
-NetworkPolicy staat alleen verbindingen van de health-servicepod toe. De
+NetworkPolicy staat alleen verbindingen van de pods van Sensor Health en de
+Phase Tracker toe. De
 OKD-overlay gebruikt `berry-storage-block` voor de persistente Kafka-opslag.
 De `maintenance-kafka-topics-dev`-Application maakt de drie hierboven
 geconfigureerde topics aan. Verwijder bij opruimen eerst de topics-Application
@@ -157,7 +158,7 @@ Kafka-instellingen staan in de ConfigMap van de dev-overlay:
 | Instelling | Waarde |
 |---|---|
 | `KAFKA_ENABLED` | `false` (zie hieronder) |
-| `KAFKA_BOOTSTRAP_SERVERS` | `kafka:9092` |
+| `KAFKA_BOOTSTRAP_SERVERS` | `maintenance-kafka-kafka-bootstrap:9092` |
 | `KAFKA_SECURITY_PROTOCOL` | `PLAINTEXT` |
 | `TELEMETRY_TOPIC` | telemetrie-topic van de PLC (nog niet gezet) |
 | `PHASE_TOPIC` | `maintenance.phase-changes.v1` |
@@ -165,7 +166,7 @@ Kafka-instellingen staan in de ConfigMap van de dev-overlay:
 
 Kafka staat voorlopig uit (`KAFKA_ENABLED=false`): de service start en logt bij het
 opstarten `Kafka is disabled ... no telemetry is consumed`. Zet `KAFKA_ENABLED=true`
-en `TELEMETRY_TOPIC` zodra de broker klaar is.
+en `TELEMETRY_TOPIC` zodra het telemetrie-topic bestaat.
 
 Eisen aan de broker: beide topics bestaan vóór de start (de service maakt ze niet
 aan en stopt anders), `maintenance.phase-changes.v1` heeft `cleanup.policy=compact`,
