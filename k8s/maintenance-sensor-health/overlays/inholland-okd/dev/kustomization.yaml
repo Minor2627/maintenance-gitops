@@ -5,12 +5,12 @@ namespace: group2-slowmill-dev
 
 resources:
   - ../../../base
-  - https://github.com/Minor2627/energy-optimisation-gitops//k8s/shared/ghcr-pull?ref=main
+  - https://github.com/Minor2627/energy-optimisation-gitops//deploy/shared/ghcr-pull?ref=main
 
 configMapGenerator:
   - name: maintenance-sensor-health-config
     literals:
-      - Kafka__BootstrapServers=kafka:9092
+      - Kafka__BootstrapServers=maintenance-kafka-kafka-bootstrap:9092
       - Kafka__GroupId=sensor-health
       - Kafka__PhaseTopic=maintenance.phase-changes.v1
       - Kafka__DataTopic=maintenance.sensor-status.v1
@@ -18,7 +18,7 @@ configMapGenerator:
 
 images:
   - name: ghcr.io/minor2627/maintenance-sensor-health
-    newTag: d11aef9d6a84e3dad0bb7b105eff5036f1582990
+    newTag: latest
 
 # The GHCR pull secret is provided by the cluster-wide SealedSecret.
 patches:

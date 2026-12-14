@@ -14,6 +14,8 @@ in plaats van workloadresources handmatig in het cluster te wijzigen.
 - `k8s/<service>/base/` – basisresources voor de service.
 - `k8s/<service>/overlays/inholland-okd/dev/` – configuratie voor de
   ontwikkelomgeving op Inholland OKD.
+- `k8s/kafka/` – Strimzi Kafka-cluster en de OKD-dev-overlay.
+- `k8s/kafka-topics/` – topics die de services gebruiken.
 
 ## Uitrollen met Argo CD
 
@@ -74,7 +76,7 @@ zijn en het pakket moet voor de cluster beschikbaar zijn.
 
 De Deployment verwijst naar de image-pull-secret `ghcr-pull`. De dev-overlay
 haalt de publieke SealedSecret-basis rechtstreeks uit
-[`Minor2627/energy-optimisation-gitops`](https://github.com/Minor2627/energy-optimisation-gitops/tree/main/k8s/shared/ghcr-pull),
+[`Minor2627/energy-optimisation-gitops`](https://github.com/Minor2627/energy-optimisation-gitops/tree/main/deploy/shared/ghcr-pull),
 branch `main`. Kustomize haalt dit manifest op tijdens het renderen. De
 clusterbrede SealedSecret kan door de controller worden ontsleuteld; Kubernetes
 maakt de resulterende Secret in `group2-slowmill-dev` aan. De versleutelde
@@ -98,16 +100,25 @@ ConfigMap:
 
 | Instelling | Waarde |
 |---|---|
-| `Kafka__BootstrapServers` | `kafka:9092` |
+| `Kafka__BootstrapServers` | `maintenance-kafka-kafka-bootstrap:9092` |
 | `Kafka__GroupId` | `sensor-health` |
 | `Kafka__PhaseTopic` | `maintenance.phase-changes.v1` |
 | `Kafka__DataTopic` | `maintenance.sensor-status.v1` |
 | `Kafka__AlertsTopic` | `alerts` |
 
-`kafka:9092` veronderstelt dat de broker in dezelfde namespace onder servicenaam
-`kafka` bereikbaar is. Pas `Kafka__BootstrapServers` in de overlay aan als het
-brokeradres anders is. De service ondersteunt momenteel geen Kafka-
-authenticatieconfiguratie en verwacht een verbinding zonder authenticatie.
+De `maintenance-kafka-dev`-Application deployt een Strimzi Kafka-cluster in een
+eigen brokerpod in `group2-slowmill-dev`. De listener is intern en de
+NetworkPolicy staat alleen verbindingen van de health-servicepod toe. De
+OKD-overlay gebruikt `berry-storage-block` voor de persistente Kafka-opslag.
+De `maintenance-kafka-topics-dev`-Application maakt de drie hierboven
+geconfigureerde topics aan. Verwijder bij opruimen eerst de topics-Application
+en daarna de Kafka-Application.
+
+De Strimzi-operator moet in het cluster beschikbaar zijn. Kafka gebruikt één
+broker/controller en één replica per topic, passend bij deze ontwikkelomgeving;
+dit is geen configuratie voor hoge beschikbaarheid. De service ondersteunt
+momenteel geen Kafka-authenticatie en verwacht een verbinding zonder
+authenticatie.
 
 ## Wijzigingen controleren
 
@@ -116,6 +127,8 @@ is niet de uitrolmethode; gebruik Git en Argo CD.
 
 ```sh
 oc kustomize k8s/maintenance-sensor-health/overlays/inholland-okd/dev
+oc kustomize k8s/kafka/overlays/inholland-okd/dev
+oc kustomize k8s/kafka-topics/overlays/inholland-okd/dev
 oc apply --dry-run=server -k k8s/maintenance-sensor-health/overlays/inholland-okd/dev
 ```
 
