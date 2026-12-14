@@ -3,5 +3,6 @@ kind: Kustomization
 
 resources:
   - argocd/maintenance-sensor-health-dev-deploy.yaml
+  - argocd/maintenance-phase-tracker-dev-deploy.yaml
   - argocd/maintenance-kafka-dev.yaml
   - argocd/maintenance-kafka-topics-dev.yaml
