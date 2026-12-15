@@ -1,0 +1,12 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+labels:
+  - pairs:
+      app.kubernetes.io/name: maintenance-phase-tracker
+      app.kubernetes.io/part-of: maintenance
+    includeSelectors: true
+
+# No Service: nothing calls the phase tracker; the probes go to the pod directly.
+resources:
+  - deployment.yaml

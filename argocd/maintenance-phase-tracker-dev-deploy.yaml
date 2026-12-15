@@ -1,0 +1,23 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+
+metadata:
+  name: maintenance-phase-tracker-dev-deploy
+  namespace: group2-slowmill-argocd
+
+spec:
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: group2-slowmill-dev
+
+  project: paas-group2-slowmill
+
+  source:
+    path: k8s/maintenance-phase-tracker/overlays/inholland-okd/dev
+    repoURL: https://github.com/Minor2627/maintenance-gitops.git
+    targetRevision: main
+
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
