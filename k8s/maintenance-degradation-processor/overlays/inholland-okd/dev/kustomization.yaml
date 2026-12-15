@@ -1,0 +1,37 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: group2-slowmill-dev
+
+resources:
+  - ../../../base
+
+configMapGenerator:
+  - name: maintenance-degradation-processor-config
+    literals:
+      - KAFKA_BOOTSTRAP_SERVERS=maintenance-kafka-kafka-bootstrap:9092
+      - GROUP_ID=degradation-processor
+      - TELEMETRY_TOPIC=maintenance.sensor-status.v1
+      - ALERTS_TOPIC=alerts
+      - BIOFOULING_STATE_TOPIC=maintenance.biofouling-state.v1
+      - CORROSION_STATE_TOPIC=maintenance.corrosion-state.v1
+      - OIL_DEGRADATION_STATE_TOPIC=maintenance.oil-degradation-state.v1
+      - SEAL_WEAR_STATE_TOPIC=maintenance.seal-wear-state.v1
+      - MINER_ACCUMULATOR_STATE_TOPIC=maintenance.miner-accumulator-state.v1
+      - DEGRADATION_TOPIC=maintenance.degradation-estimates.v1
+
+images:
+  - name: ghcr.io/minor2627/slow-mill-degradation-processor
+    newTag: latest
+
+patches:
+  - target:
+      group: apps
+      version: v1
+      kind: Deployment
+      name: maintenance-degradation-processor
+    patch: |-
+      - op: add
+        path: /spec/template/spec/imagePullSecrets
+        value:
+          - name: ghcr-pull
