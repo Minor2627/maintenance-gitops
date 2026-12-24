@@ -4,4 +4,10 @@ kind: Kustomization
 resources:
   - maintenance-phase-changes-v1.yaml
   - maintenance-sensor-status-v1.yaml
+  - maintenance-part-damage-v1.yaml
+  - maintenance-degradation-points-v1.yaml
+  - maintenance-rul-forecasts-v1.yaml
+  - maintenance-health-limits-v1.yaml
+  - maintenance-signoffs-v1.yaml
+  - maintenance-db-writer-dlq.yaml
   - alerts.yaml

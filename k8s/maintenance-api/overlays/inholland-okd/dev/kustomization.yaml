@@ -1,0 +1,41 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: group2-slowmill-dev
+
+# The ghcr-pull SealedSecret is managed by the maintenance-sensor-health application in the same namespace;
+# a second application managing it would make the two fight over it.
+resources:
+  - ../../../base
+
+configMapGenerator:
+  - name: maintenance-api-config
+    literals:
+      # Login maintenance_api comes from the migrate Job of maintenance-db. The session runs as maintenance_api_owner,
+      # so the tables that the API's migration creates get the owner that the grants of maintenance-db expect.
+      - ConnectionStrings__MaintenanceDb=Host=maintenance-db-rw;Port=5432;Database=maintenance;Username=maintenance_api;Options=-c role=maintenance_api_owner
+      - Database__ApplyMigrationsOnStartup=true
+      - Kafka__Enabled=true
+      - Kafka__BootstrapServers=maintenance-kafka-kafka-bootstrap:9092
+      # Placeholders: the Entra ID app registration does not exist yet. The API starts, but refuses every request
+      # under /api/v1 until the real tenant, client id and audience (api://<client-id>) are filled in.
+      - AzureAd__TenantId=00000000-0000-0000-0000-000000000000
+      - AzureAd__ClientId=00000000-0000-0000-0000-000000000000
+      - AzureAd__Audience=api://00000000-0000-0000-0000-000000000000
+
+# The Deploy workflow of Maintenance-API updates newTag.
+images:
+  - name: ghcr.io/minor2627/maintenance-api
+    newTag: 729e4cf56cc88750c4d8b345009d10c5a8635311
+
+patches:
+  - target:
+      group: apps
+      version: v1
+      kind: Deployment
+      name: maintenance-api
+    patch: |-
+      - op: add
+        path: /spec/template/spec/imagePullSecrets
+        value:
+          - name: ghcr-pull

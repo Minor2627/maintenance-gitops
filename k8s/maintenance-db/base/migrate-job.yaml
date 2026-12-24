@@ -1,0 +1,82 @@
+apiVersion: batch/v1
+kind: Job
+
+metadata:
+  name: maintenance-db-migrate
+  annotations:
+    # Runs again on every sync; Argo CD deletes the old Job first, because its pod template is immutable.
+    # Sync and not PreSync: at the first sync the database is created in the same application, and a PreSync
+    # hook would wait for it forever.
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/sync-wave: "1"
+
+spec:
+  backoffLimit: 2
+  activeDeadlineSeconds: 900
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: maintenance-db-migrator
+    spec:
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      # in order: wait for the database, migrate, then the logins (they need the group roles that migrate creates)
+      initContainers:
+        - name: wait-for-db
+          image: ghcr.io/cloudnative-pg/postgresql:17.12-standard-trixie
+          # -U: without it pg_isready fails when the random OpenShift UID has no passwd entry
+          command: ["sh", "-c", "until pg_isready -h maintenance-db-rw -p 5432 -U maintenance_migrator -t 3; do sleep 3; done"]
+          resources: &resources
+            requests:
+              cpu: 50m
+              memory: 96Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          securityContext: &securityContext
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+        - name: migrate
+          image: ghcr.io/minor2627/maintenance-db-migrator
+          imagePullPolicy: IfNotPresent
+          args: ["migrate"]
+          envFrom:
+            - configMapRef:
+                name: maintenance-db-migrator-config
+          env:
+            - name: PGPASSWORD
+              valueFrom: &password
+                secretKeyRef:
+                  name: maintenance-db-app
+                  key: password
+          resources: *resources
+          securityContext: *securityContext
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      containers:
+        - name: logins
+          image: ghcr.io/cloudnative-pg/postgresql:17.12-standard-trixie
+          command: ["psql", "-X", "-h", "maintenance-db-rw", "-U", "maintenance_migrator", "-d", "maintenance", "-f", "/sql/logins.sql"]
+          env:
+            - name: PGPASSWORD
+              valueFrom: *password
+          resources: *resources
+          securityContext: *securityContext
+          volumeMounts:
+            - name: sql
+              mountPath: /sql
+              readOnly: true
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: sql
+          configMap:
+            name: maintenance-db-logins
