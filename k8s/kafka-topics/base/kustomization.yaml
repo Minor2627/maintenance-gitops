@@ -4,4 +4,11 @@ kind: Kustomization
 resources:
   - maintenance-phase-changes-v1.yaml
   - maintenance-sensor-status-v1.yaml
+  - maintenance-dead-letter-v1.yaml
   - alerts.yaml
+  - maintenance-biofouling-state-v1.yaml
+  - maintenance-corrosion-state-v1.yaml
+  - maintenance-oil-degradation-state-v1.yaml
+  - maintenance-seal-wear-state-v1.yaml
+  - maintenance-miner-accumulator-state-v1.yaml
+  - maintenance-degradation-estimates-v1.yaml

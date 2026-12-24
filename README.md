@@ -1,9 +1,10 @@
 # Maintenance – GitOps
 
 Deze repository bevat de gewenste configuratie voor de Maintenance-services op
-Inholland OKD: Sensor Health en de PLC Phase Tracker. Argo CD houdt het cluster in overeenstemming
-met Git: pas configuratie daarom in deze repository aan en push de wijziging,
-in plaats van workloadresources handmatig in het cluster te wijzigen.
+Inholland OKD: Sensor Health, de PLC Phase Tracker en Degradation Processor.
+Argo CD houdt het cluster in overeenstemming met Git: pas configuratie daarom
+in deze repository aan en push de wijziging, in plaats van workloadresources
+handmatig in het cluster te wijzigen.
 
 ## Repositorystructuur
 
@@ -14,6 +15,8 @@ in plaats van workloadresources handmatig in het cluster te wijzigen.
 - `k8s/<service>/base/` – basisresources voor de service.
 - `k8s/<service>/overlays/inholland-okd/dev/` – configuratie voor de
   ontwikkelomgeving op Inholland OKD.
+- `k8s/maintenance-degradation-processor/` – basisresources en dev-configuratie
+  voor de Degradation Processor.
 - `k8s/kafka/` – Strimzi Kafka-cluster en de OKD-dev-overlay.
 - `k8s/kafka-topics/` – topics die de services gebruiken.
 
@@ -55,24 +58,31 @@ Bij een mislukte uitrol: controleer de project- en namespacewaarden, de
 repository en branch, het overlay-pad, de imagebeschikbaarheid en de
 foutmeldingen van de Application.
 
-## Service, netwerk en resources
+## Workloads, netwerk en resources
 
-De basis bevat een Deployment met één replica en een interne `ClusterIP`-Service.
-Er is bewust geen OpenShift `Route` of Kubernetes `Ingress`: de service is niet
-vanaf het internet bereikbaar. Andere pods in de cluster kunnen de HTTP-service
-bereiken via `maintenance-sensor-health.group2-slowmill-dev.svc.cluster.local:80`.
-De container luistert op poort `8080`; readiness- en liveness-probes controleren
-het `/`-endpoint. CPU- en geheugenaanvragen en -limieten zijn ingesteld in de
-Deployment.
+De Sensor Health-service draait als Deployment met één replica. Er is geen
+Kubernetes-Service, OpenShift `Route` of Kubernetes `Ingress`; de container is
+niet via een vast intern adres of vanaf het internet bereikbaar. De container
+luistert op poort `8080`; readiness- en liveness-probes controleren het
+`/`-endpoint rechtstreeks op de pod. CPU- en geheugenaanvragen en -limieten
+zijn ingesteld in de Deployment.
+
+De Degradation Processor draait als één Deployment-replica en verwerkt
+telemetrie op de achtergrond. De HTTP-`/`-endpoint wordt alleen voor probes
+gebruikt; er is geen Service, Route of Ingress nodig. Kafka-verkeer is beperkt
+tot de pods van Sensor Health en Degradation Processor.
 
 ## Containerimage en GHCR-secret
 
-De service wordt als containerimage gepubliceerd in
+De Sensor Health-service wordt als containerimage gepubliceerd in
 `ghcr.io/minor2627/maintenance-sensor-health`. De CI-workflow van de
 service-repository bouwt en publiceert images met de commit-SHA als tag. De
-dev-overlay pint een specifieke tag; werk die bij wanneer een nieuwe
-serviceversie moet worden uitgerold. De gekozen image-tag moet al gepubliceerd
-zijn en het pakket moet voor de cluster beschikbaar zijn.
+dev-overlay gebruikt `latest`; controleer of de image is gepubliceerd en het
+pakket voor de cluster beschikbaar is.
+
+De Degradation Processor gebruikt
+`ghcr.io/minor2627/slow-mill-degradation-processor`; de CI-workflow publiceert
+zowel `latest` als een commit-SHA-tag. De dev-overlay gebruikt `latest`.
 
 De Deployment verwijst naar de image-pull-secret `ghcr-pull`. De dev-overlay
 haalt de publieke SealedSecret-basis rechtstreeks uit
@@ -105,15 +115,33 @@ ConfigMap:
 | `Kafka__PhaseTopic` | `maintenance.phase-changes.v1` |
 | `Kafka__DataTopic` | `maintenance.sensor-status.v1` |
 | `Kafka__AlertsTopic` | `alerts` |
+| `Kafka__DeadLetterTopic` | `maintenance.dead-letter.v1` |
 
 De `maintenance-kafka-dev`-Application deployt een Strimzi Kafka-cluster in een
 eigen brokerpod in `group2-slowmill-dev`. De listener is intern en de
-NetworkPolicy staat alleen verbindingen van de pods van Sensor Health en de
-Phase Tracker toe. De
-OKD-overlay gebruikt `berry-storage-block` voor de persistente Kafka-opslag.
-De `maintenance-kafka-topics-dev`-Application maakt de drie hierboven
-geconfigureerde topics aan. Verwijder bij opruimen eerst de topics-Application
-en daarna de Kafka-Application.
+NetworkPolicy staat alleen verbindingen van de pods van Sensor Health, de
+Phase Tracker en Degradation Processor toe. De OKD-overlay gebruikt
+`berry-storage-block` voor de persistente Kafka-opslag. De
+`maintenance-kafka-topics-dev`-Application maakt de topics aan.
+
+De Degradation Processor gebruikt deze configuratie:
+
+| Omgevingsvariabele | Waarde |
+|---|---|
+| `KAFKA_BOOTSTRAP_SERVERS` | `maintenance-kafka-kafka-bootstrap:9092` |
+| `GROUP_ID` | `degradation-processor` |
+| `TELEMETRY_TOPIC` | `maintenance.sensor-status.v1` |
+| `ALERTS_TOPIC` | `alerts` |
+| `BIOFOULING_STATE_TOPIC` | `maintenance.biofouling-state.v1` |
+| `CORROSION_STATE_TOPIC` | `maintenance.corrosion-state.v1` |
+| `OIL_DEGRADATION_STATE_TOPIC` | `maintenance.oil-degradation-state.v1` |
+| `SEAL_WEAR_STATE_TOPIC` | `maintenance.seal-wear-state.v1` |
+| `MINER_ACCUMULATOR_STATE_TOPIC` | `maintenance.miner-accumulator-state.v1` |
+| `DEGRADATION_TOPIC` | `maintenance.degradation-estimates.v1` |
+
+De `maintenance-kafka-topics-dev`-Application beheert de topics voor
+degradatiestatus en -schattingen. Verwijder bij opruimen eerst de
+topics-Application en daarna de Kafka-Application.
 
 De Strimzi-operator moet in het cluster beschikbaar zijn. Kafka gebruikt één
 broker/controller en één replica per topic, passend bij deze ontwikkelomgeving;
@@ -123,11 +151,15 @@ authenticatie.
 
 ## Wijzigingen controleren
 
-Render de overlay vóór je een wijziging pusht. `oc apply` op workloadmanifests
-is niet de uitrolmethode; gebruik Git en Argo CD.
+Bij een pull request en bij een push naar `main` voert GitHub Actions een
+Kustomize-build uit voor alle overlays en de root-Application, gevolgd door
+strikte manifestvalidatie met kubeconform en Kubernetes- en CRD-schema's.
+Render de overlay ook lokaal vóór je een wijziging pusht. `oc apply` op
+workloadmanifests is niet de uitrolmethode; gebruik Git en Argo CD.
 
 ```sh
 oc kustomize k8s/maintenance-sensor-health/overlays/inholland-okd/dev
+oc kustomize k8s/maintenance-degradation-processor/overlays/inholland-okd/dev
 oc kustomize k8s/kafka/overlays/inholland-okd/dev
 oc kustomize k8s/kafka-topics/overlays/inholland-okd/dev
 oc apply --dry-run=server -k k8s/maintenance-sensor-health/overlays/inholland-okd/dev
