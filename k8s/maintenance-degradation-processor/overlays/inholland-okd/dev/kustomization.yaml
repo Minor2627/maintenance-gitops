@@ -21,7 +21,7 @@ configMapGenerator:
       - DEGRADATION_TOPIC=maintenance.degradation-estimates.v1
 
 images:
-  - name: ghcr.io/minor2627/slow-mill-degradation-processor
+  - name: ghcr.io/minor2627/maintenance-degradation-processor
     newTag: latest
 
 patches:

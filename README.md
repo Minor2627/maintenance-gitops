@@ -81,7 +81,7 @@ dev-overlay gebruikt `latest`; controleer of de image is gepubliceerd en het
 pakket voor de cluster beschikbaar is.
 
 De Degradation Processor gebruikt
-`ghcr.io/minor2627/slow-mill-degradation-processor`; de CI-workflow publiceert
+`ghcr.io/minor2627/maintenance-degradation-processor`; de CI-workflow publiceert
 zowel `latest` als een commit-SHA-tag. De dev-overlay gebruikt `latest`.
 
 De Deployment verwijst naar de image-pull-secret `ghcr-pull`. De dev-overlay
