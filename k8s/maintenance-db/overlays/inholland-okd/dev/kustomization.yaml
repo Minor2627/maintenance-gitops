@@ -1,0 +1,48 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: group2-slowmill-dev
+
+# The ghcr-pull SealedSecret is managed by the maintenance-sensor-health application in the same namespace;
+# a second application managing it would make the two fight over it.
+resources:
+  - ../../../base
+
+configMapGenerator:
+  - name: maintenance-db-migrator-config
+    literals:
+      - DOTNET_ENVIRONMENT=PoC
+      - ConnectionStrings__MaintenanceDbAdmin=Host=maintenance-db-rw;Port=5432;Database=maintenance;Username=maintenance_migrator
+      # true loads the SM-01 example data; the team still has to decide whether dev gets it
+      - Migrator__Seed=false
+  - name: maintenance-db-writer-config
+    literals:
+      - ASPNETCORE_ENVIRONMENT=PoC
+      - ConnectionStrings__MaintenanceDbWriter=Host=maintenance-db-rw;Port=5432;Database=maintenance;Username=maintenance_db_writer
+      - Kafka__BootstrapServers=maintenance-kafka-kafka-bootstrap:9092
+      - Kafka__GroupId=maintenance-db-writer
+
+# The Deploy workflow of Maintenance-DB updates newTag; both images always have the same tag.
+images:
+  - name: ghcr.io/minor2627/maintenance-db-migrator
+    newTag: d5b011c07a32f7f5ba8877d260f542f7d7495c09
+  - name: ghcr.io/minor2627/maintenance-db-writer
+    newTag: d5b011c07a32f7f5ba8877d260f542f7d7495c09
+
+patches:
+  - target:
+      group: postgresql.cnpg.io
+      version: v1
+      kind: Cluster
+      name: maintenance-db
+    patch: |-
+      - op: add
+        path: /spec/storage/storageClass
+        value: berry-storage-block
+  - target:
+      kind: Deployment|Job
+    patch: |-
+      - op: add
+        path: /spec/template/spec/imagePullSecrets
+        value:
+          - name: ghcr-pull

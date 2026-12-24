@@ -1,7 +1,8 @@
 # Maintenance – GitOps
 
 Deze repository bevat de gewenste configuratie voor de Maintenance-services op
-Inholland OKD: Sensor Health en de PLC Phase Tracker. Argo CD houdt het cluster in overeenstemming
+Inholland OKD: Sensor Health, de PLC Phase Tracker, de Maintenance DB en de
+Maintenance API. Argo CD houdt het cluster in overeenstemming
 met Git: pas configuratie daarom in deze repository aan en push de wijziging,
 in plaats van workloadresources handmatig in het cluster te wijzigen.
 
@@ -108,11 +109,11 @@ ConfigMap:
 
 De `maintenance-kafka-dev`-Application deployt een Strimzi Kafka-cluster in een
 eigen brokerpod in `group2-slowmill-dev`. De listener is intern en de
-NetworkPolicy staat alleen verbindingen van de pods van Sensor Health en de
-Phase Tracker toe. De
+NetworkPolicy staat alleen verbindingen van de pods van Sensor Health, de
+Phase Tracker, de Maintenance API en de DB writer toe. De
 OKD-overlay gebruikt `berry-storage-block` voor de persistente Kafka-opslag.
-De `maintenance-kafka-topics-dev`-Application maakt de drie hierboven
-geconfigureerde topics aan. Verwijder bij opruimen eerst de topics-Application
+De `maintenance-kafka-topics-dev`-Application maakt de topics in
+`k8s/kafka-topics/base` aan. Verwijder bij opruimen eerst de topics-Application
 en daarna de Kafka-Application.
 
 De Strimzi-operator moet in het cluster beschikbaar zijn. Kafka gebruikt één
@@ -128,6 +129,8 @@ is niet de uitrolmethode; gebruik Git en Argo CD.
 
 ```sh
 oc kustomize k8s/maintenance-sensor-health/overlays/inholland-okd/dev
+oc kustomize k8s/maintenance-db/overlays/inholland-okd/dev
+oc kustomize k8s/maintenance-api/overlays/inholland-okd/dev
 oc kustomize k8s/kafka/overlays/inholland-okd/dev
 oc kustomize k8s/kafka-topics/overlays/inholland-okd/dev
 oc apply --dry-run=server -k k8s/maintenance-sensor-health/overlays/inholland-okd/dev
@@ -174,3 +177,44 @@ en transacties werken. Bij één broker betekent dat
 `transaction.state.log.replication.factor=1` en `transaction.state.log.min.isr=1`.
 Een Kafka-login (SASL) gaat in een Secret `maintenance-phase-tracker` met
 `SPRING_KAFKA_PROPERTIES_SASL_MECHANISM` en `SPRING_KAFKA_PROPERTIES_SASL_JAAS_CONFIG`.
+
+## Maintenance DB
+
+Application `maintenance-db-dev-deploy`, resources in `k8s/maintenance-db/`:
+
+- **PostgreSQL 17**: CloudNativePG-`Cluster` `maintenance-db`, één instance, opslag op
+  `berry-storage-block`. Er zijn geen back-ups. De Cluster heeft `Prune=false`: Argo CD
+  verwijdert de database niet als het bestand uit Git verdwijnt.
+- **Job `maintenance-db-migrate`**: wacht op de database, draait de migrator en maakt
+  daarna de logins `maintenance_api` en `maintenance_db_writer` met hun groepsrollen aan
+  (`logins.sql`). De Job is een Argo CD Sync-hook en draait bij elke sync opnieuw. Een
+  PreSync-hook kan niet: bij de eerste sync bestaat de database dan nog niet.
+- **Deployment `maintenance-db-writer`**: schrijft de Kafka-topics in de database en start
+  na de Job. Geweigerde berichten staan in `maintenance.db-writer.dlq`.
+
+CloudNativePG genereert het wachtwoord in Secret `maintenance-db-app`; er is dus geen
+SealedSecret nodig. De drie logins delen dat wachtwoord. Dat is alleen bedoeld voor dev: wie
+de Secret kan lezen, kan ook als `maintenance_migrator` inloggen. Geef elke login daarbuiten
+een eigen Secret.
+
+`Migrator__Seed` staat op `false`, dus de database heeft geen converters en onderdelen. Met
+`true` laadt de Job de SM-01-voorbeelddata; terug naar `false` verwijdert die niet.
+
+De leesrechten van `maintenance_api_signoff_reader` komen pas bij een sync van deze
+Application ná de eerste start van de API, want de API maakt die tabellen aan.
+
+## Maintenance API
+
+Application `maintenance-api-dev-deploy`, resources in `k8s/maintenance-api/`. Intern
+bereikbaar op `maintenance-api.group2-slowmill-dev.svc.cluster.local:80`; er is geen Route.
+
+- De API past bij het opstarten zijn eigen EF-migration toe (schema `maintenance_api`). Tot
+  de Job van de Maintenance DB klaar is, herstart de pod.
+- `AzureAd__TenantId`, `AzureAd__ClientId` en `AzureAd__Audience` zijn placeholders, omdat de
+  Entra ID-app-registratie nog niet bestaat. De API start en de health-endpoints werken,
+  maar elk verzoek onder `/api/v1` krijgt 401 tot de echte waarden in de dev-overlay staan.
+
+De Deploy-workflows van `Minor2627/Maintenance-API` en `Minor2627/Maintenance-DB` werken
+`newTag` in deze overlays bij. Ze hebben daarvoor het repository-secret `GITOPS_TOKEN` nodig
+(fine-grained token met Contents read/write op deze repository). De migrator en de writer
+krijgen altijd dezelfde tag.

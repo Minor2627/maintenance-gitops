@@ -1,0 +1,12 @@
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: maintenance.db-writer.dlq
+  labels:
+    strimzi.io/cluster: maintenance-kafka
+spec:
+  partitions: 1
+  replicas: 1
+  # 30 days to find and fix the producer
+  config:
+    retention.ms: 2592000000

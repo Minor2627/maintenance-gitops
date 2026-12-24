@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: Service
+
+metadata:
+  name: maintenance-api
+
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: maintenance-api
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      protocol: TCP
