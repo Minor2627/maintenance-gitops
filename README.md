@@ -115,6 +115,7 @@ ConfigMap:
 | `Kafka__PhaseTopic` | `maintenance.phase-changes.v1` |
 | `Kafka__DataTopic` | `maintenance.sensor-status.v1` |
 | `Kafka__AlertsTopic` | `alerts` |
+| `Kafka__DeadLetterTopic` | `maintenance.dead-letter.v1` |
 
 De `maintenance-kafka-dev`-Application deployt een Strimzi Kafka-cluster in een
 eigen brokerpod in `group2-slowmill-dev`. De listener is intern en de
@@ -150,8 +151,11 @@ authenticatie.
 
 ## Wijzigingen controleren
 
-Render de overlay vóór je een wijziging pusht. `oc apply` op workloadmanifests
-is niet de uitrolmethode; gebruik Git en Argo CD.
+Bij een pull request en bij een push naar `main` voert GitHub Actions een
+Kustomize-build uit voor alle overlays en de root-Application, gevolgd door
+strikte manifestvalidatie met kubeconform en Kubernetes- en CRD-schema's.
+Render de overlay ook lokaal vóór je een wijziging pusht. `oc apply` op
+workloadmanifests is niet de uitrolmethode; gebruik Git en Argo CD.
 
 ```sh
 oc kustomize k8s/maintenance-sensor-health/overlays/inholland-okd/dev

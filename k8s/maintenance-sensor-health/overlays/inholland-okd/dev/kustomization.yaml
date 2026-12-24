@@ -15,6 +15,7 @@ configMapGenerator:
       - Kafka__PhaseTopic=maintenance.phase-changes.v1
       - Kafka__DataTopic=maintenance.sensor-status.v1
       - Kafka__AlertsTopic=alerts
+      - Kafka__DeadLetterTopic=maintenance.dead-letter.v1
 
 images:
   - name: ghcr.io/minor2627/maintenance-sensor-health
