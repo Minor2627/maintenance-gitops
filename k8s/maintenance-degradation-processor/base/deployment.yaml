@@ -16,7 +16,7 @@ spec:
     spec:
       containers:
         - name: maintenance-degradation-processor
-          image: ghcr.io/minor2627/slow-mill-degradation-processor
+          image: ghcr.io/minor2627/maintenance-degradation-processor
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
