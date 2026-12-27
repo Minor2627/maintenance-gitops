@@ -1,0 +1,34 @@
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+
+metadata:
+  name: maintenance-db
+  annotations:
+    # removing this file from Git must not delete the database
+    argocd.argoproj.io/sync-options: Prune=false
+
+spec:
+  # PostgreSQL 17, the version the tests of Maintenance-DB and Maintenance-API run against
+  imageName: ghcr.io/cloudnative-pg/postgresql:17.12-standard-trixie
+  instances: 1
+  enablePDB: false
+
+  # CloudNativePG generates the password of the owner and stores it in secret maintenance-db-app
+  bootstrap:
+    initdb:
+      database: maintenance
+      owner: maintenance_migrator
+      # the migrator creates the group roles; it is not a superuser
+      postInitApplicationSQL:
+        - ALTER ROLE maintenance_migrator CREATEROLE
+
+  storage:
+    size: 2Gi
+
+  resources:
+    requests:
+      cpu: 250m
+      memory: 256Mi
+    limits:
+      cpu: "1"
+      memory: 512Mi

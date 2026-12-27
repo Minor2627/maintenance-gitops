@@ -1,0 +1,76 @@
+apiVersion: apps/v1
+kind: Deployment
+
+metadata:
+  name: maintenance-api
+
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: maintenance-api
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: maintenance-api
+    spec:
+      containers:
+        - name: maintenance-api
+          image: ghcr.io/minor2627/maintenance-api
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          envFrom:
+            - configMapRef:
+                name: maintenance-api-config
+          env:
+            # Npgsql reads the password from PGPASSWORD; the connection string itself holds no secret
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: maintenance-db-app
+                  key: password
+          # startup includes the EF Core migration of schema maintenance_api
+          startupProbe:
+            httpGet:
+              path: /health/live
+              port: http
+            periodSeconds: 5
+            failureThreshold: 30
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: http
+            periodSeconds: 10
+          # ready = the database answers; the check itself may take 2 seconds
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 384Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities:
+              drop:
+                - ALL
+            seccompProfile:
+              type: RuntimeDefault
+          # .NET writes temporary files and DataProtection keys (HOME=/tmp); the root filesystem is read-only
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}

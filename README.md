@@ -1,10 +1,12 @@
 # Maintenance – GitOps
 
 Deze repository bevat de gewenste configuratie voor de Maintenance-services op
-Inholland OKD: Sensor Health, de PLC Phase Tracker en Degradation Processor.
-Argo CD houdt het cluster in overeenstemming met Git: pas configuratie daarom
-in deze repository aan en push de wijziging, in plaats van workloadresources
-handmatig in het cluster te wijzigen.
+Inholland OKD: Sensor Health, de PLC Phase Tracker, Degradation Processor,
+RUL Inference Service, Alert Service, Model Registry, Maintenance DB en
+Maintenance API. Argo CD houdt het cluster in
+overeenstemming met Git: pas configuratie daarom in deze repository aan en push
+de wijziging, in plaats van workloadresources handmatig in het cluster te
+wijzigen.
 
 ## Repositorystructuur
 
@@ -81,7 +83,7 @@ dev-overlay gebruikt `latest`; controleer of de image is gepubliceerd en het
 pakket voor de cluster beschikbaar is.
 
 De Degradation Processor gebruikt
-`ghcr.io/minor2627/slow-mill-degradation-processor`; de CI-workflow publiceert
+`ghcr.io/minor2627/maintenance-degradation-processor`; de CI-workflow publiceert
 zowel `latest` als een commit-SHA-tag. De dev-overlay gebruikt `latest`.
 
 De Deployment verwijst naar de image-pull-secret `ghcr-pull`. De dev-overlay
@@ -120,24 +122,27 @@ ConfigMap:
 De `maintenance-kafka-dev`-Application deployt een Strimzi Kafka-cluster in een
 eigen brokerpod in `group2-slowmill-dev`. De listener is intern en de
 NetworkPolicy staat alleen verbindingen van de pods van Sensor Health, de
-Phase Tracker en Degradation Processor toe. De OKD-overlay gebruikt
-`berry-storage-block` voor de persistente Kafka-opslag. De
-`maintenance-kafka-topics-dev`-Application maakt de topics aan.
+Phase Tracker, Degradation Processor, RUL Inference Service, Alert Service,
+Maintenance API en DB writer toe. De
+OKD-overlay gebruikt `berry-storage-block` voor de persistente Kafka-opslag.
+De `maintenance-kafka-topics-dev`-Application maakt de topics in
+`k8s/kafka-topics/base` aan. Verwijder bij opruimen eerst de topics-Application
+en daarna de Kafka-Application.
 
 De Degradation Processor gebruikt deze configuratie:
 
 | Omgevingsvariabele | Waarde |
 |---|---|
-| `KAFKA_BOOTSTRAP_SERVERS` | `maintenance-kafka-kafka-bootstrap:9092` |
-| `GROUP_ID` | `degradation-processor` |
-| `TELEMETRY_TOPIC` | `maintenance.sensor-status.v1` |
-| `ALERTS_TOPIC` | `alerts` |
-| `BIOFOULING_STATE_TOPIC` | `maintenance.biofouling-state.v1` |
-| `CORROSION_STATE_TOPIC` | `maintenance.corrosion-state.v1` |
-| `OIL_DEGRADATION_STATE_TOPIC` | `maintenance.oil-degradation-state.v1` |
-| `SEAL_WEAR_STATE_TOPIC` | `maintenance.seal-wear-state.v1` |
-| `MINER_ACCUMULATOR_STATE_TOPIC` | `maintenance.miner-accumulator-state.v1` |
-| `DEGRADATION_TOPIC` | `maintenance.degradation-estimates.v1` |
+| `Kafka__BootstrapServers` | `maintenance-kafka-kafka-bootstrap:9092` |
+| `Kafka__GroupId` | `degradation-processor` |
+| `Kafka__TelemetryTopic` | `maintenance.sensor-status.v1` |
+| `Kafka__AlertsTopic` | `alerts` |
+| `Kafka__BiofoulingStateTopic` | `maintenance.biofouling-state.v1` |
+| `Kafka__CorrosionStateTopic` | `maintenance.corrosion-state.v1` |
+| `Kafka__OilDegradationStateTopic` | `maintenance.oil-degradation-state.v1` |
+| `Kafka__SealWearStateTopic` | `maintenance.seal-wear-state.v1` |
+| `Kafka__MinerAccumulatorStateTopic` | `maintenance.miner-accumulator-state.v1` |
+| `Kafka__DegradationTopic` | `maintenance.degradation-estimates.v1` |
 
 De `maintenance-kafka-topics-dev`-Application beheert de topics voor
 degradatiestatus en -schattingen. Verwijder bij opruimen eerst de
@@ -159,6 +164,8 @@ workloadmanifests is niet de uitrolmethode; gebruik Git en Argo CD.
 
 ```sh
 oc kustomize k8s/maintenance-sensor-health/overlays/inholland-okd/dev
+oc kustomize k8s/maintenance-db/overlays/inholland-okd/dev
+oc kustomize k8s/maintenance-api/overlays/inholland-okd/dev
 oc kustomize k8s/maintenance-degradation-processor/overlays/inholland-okd/dev
 oc kustomize k8s/kafka/overlays/inholland-okd/dev
 oc kustomize k8s/kafka-topics/overlays/inholland-okd/dev
@@ -320,14 +327,53 @@ NetworkPolicy laat alleen de RUL Inference Service toe; beheerders gebruiken
 - `k8s/kafka-topics/base/`: het topic `maintenance.rul-forecasts.v1` is toegevoegd
   (zelfde opzet als de bestaande topics). Bewust zonder compaction: de key is het
   converter-id, dus compaction zou per converter maar één onderdeel bewaren.
-- Een PostgreSQL-database (Maintenance-DB) en de DB writer van Maintenance-DB zijn
-  nodig; beide staan nog niet in deze repository. Zonder de writer komen de
-  voorspellingen niet in de database. De writer heeft ook een regel in
-  `networkPolicyPeers` nodig, en de overige topics uit
-  `Maintenance-DB/deploy/kafka/topics.yaml`.
+- De Maintenance-DB en DB writer staan in `k8s/maintenance-db/`. De DB writer
+  slaat de voorspellingen op in PostgreSQL; de topic en de writer zijn opgenomen
+  in de GitOps-configuratie.
 
 ```sh
 oc kustomize k8s/maintenance-rul-inference-service/overlays/inholland-okd/dev
 oc kustomize k8s/alert-service/overlays/inholland-okd/dev
 oc kustomize k8s/maintenance-model-registry/overlays/inholland-okd/dev
 ```
+
+## Maintenance DB
+
+Application `maintenance-db-dev-deploy`, resources in `k8s/maintenance-db/`:
+
+- **PostgreSQL 17**: CloudNativePG-`Cluster` `maintenance-db`, één instance, opslag op
+  `berry-storage-block`. Er zijn geen back-ups. De Cluster heeft `Prune=false`: Argo CD
+  verwijdert de database niet als het bestand uit Git verdwijnt.
+- **Job `maintenance-db-migrate`**: wacht op de database, draait de migrator en maakt
+  daarna de logins `maintenance_api` en `maintenance_db_writer` met hun groepsrollen aan
+  (`logins.sql`). De Job is een Argo CD Sync-hook en draait bij elke sync opnieuw. Een
+  PreSync-hook kan niet: bij de eerste sync bestaat de database dan nog niet.
+- **Deployment `maintenance-db-writer`**: schrijft de Kafka-topics in de database en start
+  na de Job. Geweigerde berichten staan in `maintenance.db-writer.dlq`.
+
+CloudNativePG genereert het wachtwoord in Secret `maintenance-db-app`; er is dus geen
+SealedSecret nodig. De drie logins delen dat wachtwoord. Dat is alleen bedoeld voor dev: wie
+de Secret kan lezen, kan ook als `maintenance_migrator` inloggen. Geef elke login daarbuiten
+een eigen Secret.
+
+`Migrator__Seed` staat op `false`, dus de database heeft geen converters en onderdelen. Met
+`true` laadt de Job de SM-01-voorbeelddata; terug naar `false` verwijdert die niet.
+
+De leesrechten van `maintenance_api_signoff_reader` komen pas bij een sync van deze
+Application ná de eerste start van de API, want de API maakt die tabellen aan.
+
+## Maintenance API
+
+Application `maintenance-api-dev-deploy`, resources in `k8s/maintenance-api/`. Intern
+bereikbaar op `maintenance-api.group2-slowmill-dev.svc.cluster.local:80`; er is geen Route.
+
+- De API past bij het opstarten zijn eigen EF-migration toe (schema `maintenance_api`). Tot
+  de Job van de Maintenance DB klaar is, herstart de pod.
+- `AzureAd__TenantId`, `AzureAd__ClientId` en `AzureAd__Audience` zijn placeholders, omdat de
+  Entra ID-app-registratie nog niet bestaat. De API start en de health-endpoints werken,
+  maar elk verzoek onder `/api/v1` krijgt 401 tot de echte waarden in de dev-overlay staan.
+
+De Deploy-workflows van `Minor2627/Maintenance-API` en `Minor2627/Maintenance-DB` werken
+`newTag` in deze overlays bij. Ze hebben daarvoor het repository-secret `GITOPS_TOKEN` nodig
+(fine-grained token met Contents read/write op deze repository). De migrator en de writer
+krijgen altijd dezelfde tag.
