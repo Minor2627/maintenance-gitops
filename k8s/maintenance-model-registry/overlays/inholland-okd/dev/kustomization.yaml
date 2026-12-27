@@ -3,8 +3,7 @@ kind: Kustomization
 
 namespace: group2-slowmill-dev
 
-# The ghcr-pull SealedSecret is managed by the maintenance-sensor-health application in the
-# same namespace; this application only refers to the resulting Secret.
+# The ghcr-pull SealedSecret is managed by the shared group2-slowmill-dev Application.
 # The NetworkPolicy is listed here and not in the base: the labels of the base would also be
 # added to its ingress selector, which must select the RUL Inference Service.
 resources:

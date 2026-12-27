@@ -17,7 +17,15 @@ spec:
     repoURL: https://github.com/Minor2627/maintenance-gitops.git
     targetRevision: main
 
+  ignoreDifferences:
+    - group: apps
+      kind: Deployment
+      jsonPointers:
+        - /spec/replicas
+
   syncPolicy:
     automated:
       prune: true
       selfHeal: true
+    syncOptions:
+      - RespectIgnoreDifferences=true

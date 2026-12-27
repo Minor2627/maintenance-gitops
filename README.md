@@ -20,8 +20,9 @@ wijzigen.
   ontwikkelomgeving op Inholland OKD.
 - `k8s/maintenance-degradation-processor/` – basisresources en dev-configuratie
   voor de Degradation Processor.
-- `k8s/kafka/` – Strimzi Kafka-cluster en de OKD-dev-overlay.
-- `k8s/kafka-topics/` – topics die de services gebruiken.
+- Kafka-cluster `event-bus` en topics worden beheerd in
+  `Minor2627/data-layer-gitops`; deze repository configureert de Maintenance-
+  services als clients van die cluster.
 
 ## Uitrollen met Argo CD
 
@@ -76,6 +77,15 @@ telemetrie op de achtergrond. De HTTP-`/`-endpoint wordt alleen voor probes
 gebruikt; er is geen Service, Route of Ingress nodig. Kafka-verkeer is beperkt
 tot de pods van Sensor Health en Degradation Processor.
 
+De HPA's in `envs/inholland-okd/dev/autoscaling.yaml` schalen alle Deployments
+op basis van gemiddeld CPU-gebruik: minimaal 1, maximaal 10 replicas en een
+doelwaarde van 70% van de aangevraagde CPU. Hiervoor moet de cluster
+`metrics.k8s.io` aanbieden; Argo CD negeert `spec.replicas` zodat het de
+HPA-instelling niet terugdraait. Horizontaal schalen maakt services met
+in-memory toestand of een single-writer/single-partition-ontwerp niet vanzelf
+veilig schaalbaar; extra replicas kunnen daar duplicaten of ongebruikte workers
+opleveren. De Model Registry gebruikt bovendien een `ReadWriteOnce`-volume.
+
 ## Containerimage en GHCR-secret
 
 De Sensor Health-service wordt als containerimage gepubliceerd in
@@ -114,29 +124,26 @@ ConfigMap:
 
 | Instelling | Waarde |
 |---|---|
-| `Kafka__BootstrapServers` | `maintenance-kafka-kafka-bootstrap:9092` |
+| `Kafka__BootstrapServers` | `event-bus-kafka-bootstrap.group7-slowmill-dev.svc.cluster.local:9092` |
 | `Kafka__GroupId` | `sensor-health` |
 | `Kafka__PhaseTopic` | `maintenance.phase-changes.v1` |
 | `Kafka__DataTopic` | `maintenance.sensor-status.v1` |
 | `Kafka__AlertsTopic` | `alerts` |
 | `Kafka__DeadLetterTopic` | `maintenance.dead-letter.v1` |
 
-De `group2-slowmill-dev`-Application deployt een Strimzi Kafka-cluster in een
-eigen brokerpod in `group2-slowmill-dev`. De listener is intern en de
-NetworkPolicy staat alleen verbindingen van de pods van Sensor Health, de
-Phase Tracker, Degradation Processor, RUL Inference Service, Alert Service,
-Maintenance API en DB writer toe. De
-OKD-overlay gebruikt `berry-storage-block` voor de persistente Kafka-opslag.
-De topics in `k8s/kafka-topics/base` worden door dezelfde Application beheerd.
-Bij opruimen: verwijder eerst de regel voor `kafka-topics` uit
-`envs/inholland-okd/dev/kustomization.yaml`, wacht tot alle topics zijn
-verwijderd en haal pas daarna Kafka uit die Kustomization.
+Kafka wordt gehost door `event-bus` in `Minor2627/data-layer-gitops`, namespace
+`group7-slowmill-dev`. De bootstrap-service is
+`event-bus-kafka-bootstrap.group7-slowmill-dev.svc.cluster.local:9092`. De
+listener is intern en zonder TLS; de NetworkPolicy van de Kafka-cluster staat
+verkeer vanuit `group2-slowmill-dev` toe. Maintenance-topics worden samen met
+de andere event-bus-topics beheerd in
+`Minor2627/data-layer-gitops/k8s/kafka-topics/base/`.
 
 De Degradation Processor gebruikt deze configuratie:
 
 | Omgevingsvariabele | Waarde |
 |---|---|
-| `Kafka__BootstrapServers` | `maintenance-kafka-kafka-bootstrap:9092` |
+| `Kafka__BootstrapServers` | `event-bus-kafka-bootstrap.group7-slowmill-dev.svc.cluster.local:9092` |
 | `Kafka__GroupId` | `degradation-processor` |
 | `Kafka__TelemetryTopic` | `maintenance.sensor-status.v1` |
 | `Kafka__AlertsTopic` | `alerts` |
@@ -147,14 +154,19 @@ De Degradation Processor gebruikt deze configuratie:
 | `Kafka__MinerAccumulatorStateTopic` | `maintenance.miner-accumulator-state.v1` |
 | `Kafka__DegradationTopic` | `maintenance.degradation-estimates.v1` |
 
-De Kustomization in `envs/inholland-okd/dev/` beheert ook de topics voor
-degradatiestatus en -schattingen.
+De Maintenance-topics voor degradatiestatus en -schattingen staan eveneens in
+de topic-Kustomization van `data-layer-gitops`. De gedeelde event-bus gebruikt
+één broker/controller en één replica per topic; dit biedt geen hoge
+beschikbaarheid. De services gebruiken de interne PLAINTEXT-listener zonder
+Kafka-authenticatie.
 
-De Strimzi-operator moet in het cluster beschikbaar zijn. Kafka gebruikt één
-broker/controller en één replica per topic, passend bij deze ontwikkelomgeving;
-dit is geen configuratie voor hoge beschikbaarheid. De service ondersteunt
-momenteel geen Kafka-authenticatie en verwacht een verbinding zonder
-authenticatie.
+Voer de overstap gefaseerd uit: synchroniseer eerst `data-layer-gitops`, zodat
+de topics op `event-bus` bestaan. Deploy daarna tijdelijk een Maintenance-revisie
+waarin de lokale `kafka-topics` uit de environment-Kustomization zijn verwijderd,
+maar de lokale Kafka-cluster nog bestaat. Wacht tot de oude KafkaTopics door de
+lokale topic-operator zijn verwijderd; deploy daarna deze eindconfiguratie. De
+berichten en consumer offsets van de oude cluster worden niet overgezet; de
+Maintenance-topics op `event-bus` beginnen leeg.
 
 ## Wijzigingen controleren
 
@@ -194,7 +206,7 @@ Kafka-instellingen staan in de ConfigMap van de dev-overlay:
 | Instelling | Waarde |
 |---|---|
 | `KAFKA_ENABLED` | `false` (zie hieronder) |
-| `KAFKA_BOOTSTRAP_SERVERS` | `maintenance-kafka-kafka-bootstrap:9092` |
+| `KAFKA_BOOTSTRAP_SERVERS` | `event-bus-kafka-bootstrap.group7-slowmill-dev.svc.cluster.local:9092` |
 | `KAFKA_SECURITY_PROTOCOL` | `PLAINTEXT` |
 | `TELEMETRY_TOPIC` | telemetrie-topic van de PLC (nog niet gezet) |
 | `PHASE_TOPIC` | `maintenance.phase-changes.v1` |
@@ -251,7 +263,7 @@ voorspellingen op. De login in `DATABASE_URL` heeft alleen leesrollen
 
 | Instelling | Waarde |
 |---|---|
-| `KAFKA_BOOTSTRAP_SERVERS` | `maintenance-kafka-kafka-bootstrap:9092` |
+| `KAFKA_BOOTSTRAP_SERVERS` | `event-bus-kafka-bootstrap.group7-slowmill-dev.svc.cluster.local:9092` |
 | `KAFKA_SECURITY_PROTOCOL` | `PLAINTEXT` |
 | `ALERTS_TOPIC` | `alerts` |
 | `RUL_FORECASTS_TOPIC` | `maintenance.rul-forecasts.v1` |
@@ -264,7 +276,7 @@ de deduplicatie staat in het geheugen. Probes: `/health/live` en `/health/ready`
 
 | Instelling | Waarde |
 |---|---|
-| `KAFKA_BOOTSTRAP_SERVERS` | `maintenance-kafka-kafka-bootstrap:9092` |
+| `KAFKA_BOOTSTRAP_SERVERS` | `event-bus-kafka-bootstrap.group7-slowmill-dev.svc.cluster.local:9092` |
 | `KAFKA_SECURITY_PROTOCOL` | `PLAINTEXT` |
 | `GROUP_ID` | `alert-service` |
 | `KAFKA_AUTO_OFFSET_RESET` | `latest` |
@@ -314,17 +326,15 @@ beheerders gebruiken `oc port-forward`.
 
 ### Gedeelde resources
 
-- `k8s/kafka/base/kafka-cluster.yaml`: de RUL Inference Service en de Alert
-  Service zijn toegevoegd aan `networkPolicyPeers` van de listener; zonder die
-  regels kunnen ze de broker niet bereiken. Alle maintenance-pods hebben het label
-  `app.kubernetes.io/part-of: maintenance`; één regel op dat label kan de lijst per
-  pod vervangen.
+- De NetworkPolicy voor `event-bus` staat in de Kafka-overlay van
+  `Minor2627/data-layer-gitops` en laat de namespace `group2-slowmill-dev` toe.
 - `maintenance.phase-changes.v1` is niet gewijzigd. De Alert Service werkt zonder
   compaction: hij leest alleen nieuwe berichten (`KAFKA_AUTO_OFFSET_RESET=latest`)
   en bouwt geen toestand op uit het topic.
-- `k8s/kafka-topics/base/`: het topic `maintenance.rul-forecasts.v1` is toegevoegd
-  (zelfde opzet als de bestaande topics). Bewust zonder compaction: de key is het
-  converter-id, dus compaction zou per converter maar één onderdeel bewaren.
+- Het topic `maintenance.rul-forecasts.v1` staat nu bij de event-bus-topics in
+  `Minor2627/data-layer-gitops`; het blijft bewust zonder compaction, omdat de
+  key het converter-id is en compaction anders per converter maar één onderdeel
+  bewaart.
 - De Maintenance-DB en DB writer staan in `k8s/maintenance-db/`. De DB writer
   slaat de voorspellingen op in PostgreSQL; de topic en de writer zijn opgenomen
   in de GitOps-configuratie.

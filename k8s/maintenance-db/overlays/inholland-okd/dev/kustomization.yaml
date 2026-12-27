@@ -3,8 +3,7 @@ kind: Kustomization
 
 namespace: group2-slowmill-dev
 
-# The ghcr-pull SealedSecret is managed by the maintenance-sensor-health application in the same namespace;
-# a second application managing it would make the two fight over it.
+# The ghcr-pull SealedSecret is managed by the shared group2-slowmill-dev Application.
 resources:
   - ../../../base
 
@@ -19,7 +18,7 @@ configMapGenerator:
     literals:
       - ASPNETCORE_ENVIRONMENT=PoC
       - ConnectionStrings__MaintenanceDbWriter=Host=maintenance-db-rw;Port=5432;Database=maintenance;Username=maintenance_db_writer
-      - Kafka__BootstrapServers=maintenance-kafka-kafka-bootstrap:9092
+      - Kafka__BootstrapServers=event-bus-kafka-bootstrap.group7-slowmill-dev.svc.cluster.local:9092
       - Kafka__GroupId=maintenance-db-writer
 
 # The Deploy workflow of Maintenance-DB updates newTag; both images always have the same tag.

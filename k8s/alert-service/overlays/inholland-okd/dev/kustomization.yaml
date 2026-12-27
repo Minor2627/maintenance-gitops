@@ -3,8 +3,7 @@ kind: Kustomization
 
 namespace: group2-slowmill-dev
 
-# The ghcr-pull SealedSecret is managed by the maintenance-sensor-health application in the
-# same namespace; this application only refers to the resulting Secret.
+# The ghcr-pull SealedSecret is managed by the shared group2-slowmill-dev Application.
 resources:
   - ../../../base
   - mailpit.yaml
@@ -12,7 +11,7 @@ resources:
 configMapGenerator:
   - name: alert-service-config
     literals:
-      - KAFKA_BOOTSTRAP_SERVERS=maintenance-kafka-kafka-bootstrap:9092
+      - KAFKA_BOOTSTRAP_SERVERS=event-bus-kafka-bootstrap.group7-slowmill-dev.svc.cluster.local:9092
       - KAFKA_SECURITY_PROTOCOL=PLAINTEXT
       - GROUP_ID=alert-service
       # a new consumer group must not mail the whole alert history
