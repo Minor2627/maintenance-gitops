@@ -1,0 +1,75 @@
+apiVersion: apps/v1
+kind: Deployment
+
+metadata:
+  name: maintenance-db-writer
+  labels:
+    app.kubernetes.io/name: maintenance-db-writer
+  annotations:
+    # after the migrate Job: the writer expects the tables and its login
+    argocd.argoproj.io/sync-wave: "2"
+
+spec:
+  # the topics have one partition, so a second replica would be idle
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: maintenance-db-writer
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: maintenance-db-writer
+    spec:
+      # graceful shutdown: finish the current message, commit offsets and leave the consumer group
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: maintenance-db-writer
+          image: ghcr.io/minor2627/maintenance-db-writer
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          envFrom:
+            - configMapRef:
+                name: maintenance-db-writer-config
+          env:
+            # Npgsql reads the password from PGPASSWORD; the connection string itself holds no secret
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: maintenance-db-app
+                  key: password
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: http
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities:
+              drop:
+                - ALL
+            seccompProfile:
+              type: RuntimeDefault
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
