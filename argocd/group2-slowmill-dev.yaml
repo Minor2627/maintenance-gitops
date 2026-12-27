@@ -2,7 +2,7 @@ apiVersion: argoproj.io/v1alpha1
 kind: Application
 
 metadata:
-  name: maintenance-api-dev-deploy
+  name: group2-slowmill-dev
   namespace: group2-slowmill-argocd
 
 spec:
@@ -13,7 +13,7 @@ spec:
   project: paas-group2-slowmill
 
   source:
-    path: k8s/maintenance-api/overlays/inholland-okd/dev
+    path: envs/inholland-okd/dev
     repoURL: https://github.com/Minor2627/maintenance-gitops.git
     targetRevision: main
 

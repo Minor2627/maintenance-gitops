@@ -12,8 +12,9 @@ wijzigen.
 
 - `kustomization.yaml` – startpunt voor de PaaS-bootstrap; registreert de Argo
   CD-Application uit `argocd/`.
-- `argocd/` – Application-manifesten die aangeven welke omgeving Argo CD uitrolt,
-  één per service.
+- `argocd/` – Argo CD-Applications, één per namespace.
+- `envs/inholland-okd/dev/` – alle component-overlays die in de dev-namespace
+  worden uitgerold.
 - `k8s/<service>/base/` – basisresources voor de service.
 - `k8s/<service>/overlays/inholland-okd/dev/` – configuratie voor de
   ontwikkelomgeving op Inholland OKD.
@@ -35,13 +36,14 @@ moeten overeenkomen met de bootstrap-Application en de door de PaaS aangemaakte
 namespaces en het AppProject. Controleer die waarden in OpenShift als de
 omgeving afwijkt.
 
-Bootstrap beheert de Application vanuit Git. Voeg nieuwe Applications toe aan
-`argocd/` én vermeld ze in de root-`kustomization.yaml`. Pas bestaande
-Applications in Git aan; pas ze niet handmatig toe met `oc` en maak geen
-duplicaat aan. Push wijzigingen naar de branch die bootstrap volgt (`main`).
-Automatische synchronisatie, pruning en self-heal zijn ingeschakeld. Pruning
-verwijdert resources die uit de Git-configuratie zijn verwijderd; controleer
-wijzigingen daarom vóór het pushen.
+De Application `group2-slowmill-dev` rolt `envs/inholland-okd/dev/` uit. Voeg
+nieuwe componenten toe aan de Kustomization in die map. Voeg alleen een nieuwe
+Application toe aan `argocd/` en de root-`kustomization.yaml` als er een nieuwe
+namespace bijkomt. Pas Applications in Git aan; pas ze niet handmatig toe met
+`oc` en maak geen duplicaat aan. Push wijzigingen naar de branch die bootstrap
+volgt (`main`). Automatische synchronisatie, pruning en self-heal zijn
+ingeschakeld. Pruning verwijdert resources die uit de Git-configuratie zijn
+verwijderd; controleer wijzigingen daarom vóór het pushen.
 
 Controleer na het pushen eerst of `paas-bootstrap` de Application heeft
 gesynchroniseerd. Controleer daarna ook de synchronisatie- en gezondheidsstatus
@@ -50,7 +52,7 @@ service zelf gezond is. Bijvoorbeeld:
 
 ```sh
 oc get applications.argoproj.io -n group2-slowmill-argocd
-oc describe applications.argoproj.io maintenance-sensor-health-dev-deploy -n group2-slowmill-argocd
+oc describe applications.argoproj.io group2-slowmill-dev -n group2-slowmill-argocd
 oc get deployment,service,pods -n group2-slowmill-dev
 ```
 
@@ -119,15 +121,16 @@ ConfigMap:
 | `Kafka__AlertsTopic` | `alerts` |
 | `Kafka__DeadLetterTopic` | `maintenance.dead-letter.v1` |
 
-De `maintenance-kafka-dev`-Application deployt een Strimzi Kafka-cluster in een
+De `group2-slowmill-dev`-Application deployt een Strimzi Kafka-cluster in een
 eigen brokerpod in `group2-slowmill-dev`. De listener is intern en de
 NetworkPolicy staat alleen verbindingen van de pods van Sensor Health, de
 Phase Tracker, Degradation Processor, RUL Inference Service, Alert Service,
 Maintenance API en DB writer toe. De
 OKD-overlay gebruikt `berry-storage-block` voor de persistente Kafka-opslag.
-De `maintenance-kafka-topics-dev`-Application maakt de topics in
-`k8s/kafka-topics/base` aan. Verwijder bij opruimen eerst de topics-Application
-en daarna de Kafka-Application.
+De topics in `k8s/kafka-topics/base` worden door dezelfde Application beheerd.
+Bij opruimen: verwijder eerst de regel voor `kafka-topics` uit
+`envs/inholland-okd/dev/kustomization.yaml`, wacht tot alle topics zijn
+verwijderd en haal pas daarna Kafka uit die Kustomization.
 
 De Degradation Processor gebruikt deze configuratie:
 
@@ -144,9 +147,8 @@ De Degradation Processor gebruikt deze configuratie:
 | `Kafka__MinerAccumulatorStateTopic` | `maintenance.miner-accumulator-state.v1` |
 | `Kafka__DegradationTopic` | `maintenance.degradation-estimates.v1` |
 
-De `maintenance-kafka-topics-dev`-Application beheert de topics voor
-degradatiestatus en -schattingen. Verwijder bij opruimen eerst de
-topics-Application en daarna de Kafka-Application.
+De Kustomization in `envs/inholland-okd/dev/` beheert ook de topics voor
+degradatiestatus en -schattingen.
 
 De Strimzi-operator moet in het cluster beschikbaar zijn. Kafka gebruikt één
 broker/controller en één replica per topic, passend bij deze ontwikkelomgeving;
@@ -157,19 +159,16 @@ authenticatie.
 ## Wijzigingen controleren
 
 Bij een pull request en bij een push naar `main` voert GitHub Actions een
-Kustomize-build uit voor alle overlays en de root-Application, gevolgd door
+Kustomize-build uit voor alle overlays, de environment-Kustomization en de
+root-Application, gevolgd door
 strikte manifestvalidatie met kubeconform en Kubernetes- en CRD-schema's.
-Render de overlay ook lokaal vóór je een wijziging pusht. `oc apply` op
+Render de environment-Kustomization ook lokaal vóór je een wijziging pusht.
+`oc apply` op
 workloadmanifests is niet de uitrolmethode; gebruik Git en Argo CD.
 
 ```sh
-oc kustomize k8s/maintenance-sensor-health/overlays/inholland-okd/dev
-oc kustomize k8s/maintenance-db/overlays/inholland-okd/dev
-oc kustomize k8s/maintenance-api/overlays/inholland-okd/dev
-oc kustomize k8s/maintenance-degradation-processor/overlays/inholland-okd/dev
-oc kustomize k8s/kafka/overlays/inholland-okd/dev
-oc kustomize k8s/kafka-topics/overlays/inholland-okd/dev
-oc apply --dry-run=server -k k8s/maintenance-sensor-health/overlays/inholland-okd/dev
+oc kustomize envs/inholland-okd/dev
+oc apply --dry-run=server -k envs/inholland-okd/dev
 ```
 
 De server-side dry-run controleert de manifests tegen het cluster en de
@@ -177,7 +176,7 @@ beschikbare API-resources, waaronder de SealedSecret-CRD. Hij slaat niets op.
 
 ## PLC Phase Tracker
 
-Application `maintenance-phase-tracker-dev-deploy`, resources in
+Application `group2-slowmill-dev`, resources in
 `k8s/maintenance-phase-tracker/`. Image `ghcr.io/minor2627/maintenance-phase-tracker`;
 de CI van `Minor2627/Maintenance-Phase-Tracker` pusht het bij een push naar `main`
 of een handmatige run met de commit-SHA als tag. Werk `newTag` in de dev-overlay bij
@@ -188,9 +187,7 @@ om een nieuwe versie uit te rollen.
 - Probes: `/health/live` (proces en telemetrie-listener) en `/health/ready`. De
   startup-probe geeft het herstel uit het fase-topic bij het opstarten tot 2,5 minuut.
 - De root-filesystem is read-only; `/tmp` is een `emptyDir`.
-- De `ghcr-pull`-Secret komt van de Sensor Health-Application in dezelfde namespace;
-  verplaats de SealedSecret-verwijzing hierheen of naar een gedeelde Application als
-  die verdwijnt.
+- De `ghcr-pull`-Secret komt van de gedeelde `group2-slowmill-dev`-Application.
 
 Kafka-instellingen staan in de ConfigMap van de dev-overlay:
 
@@ -216,20 +213,21 @@ Een Kafka-login (SASL) gaat in een Secret `maintenance-phase-tracker` met
 
 ## RUL Inference Service, Alert Service en Model Registry
 
-Elke service heeft een eigen Application en dezelfde opbouw als Sensor Health:
+Elke service is een component van de gedeelde Application en heeft dezelfde
+opbouw als Sensor Health:
 `k8s/<service>/base/` en `k8s/<service>/overlays/inholland-okd/dev/`.
 
-| Application | Resources | Image |
+| Component | Resources | Image |
 |---|---|---|
-| `maintenance-rul-inference-service-dev-deploy` | `k8s/maintenance-rul-inference-service/` | `ghcr.io/minor2627/maintenance-rul-inference-service` |
-| `alert-service-dev-deploy` | `k8s/alert-service/` | `ghcr.io/minor2627/alert-service` |
-| `maintenance-model-registry-dev-deploy` | `k8s/maintenance-model-registry/` | `ghcr.io/minor2627/maintenance-model-registry` |
+| RUL Inference Service | `k8s/maintenance-rul-inference-service/` | `ghcr.io/minor2627/maintenance-rul-inference-service` |
+| Alert Service | `k8s/alert-service/` | `ghcr.io/minor2627/alert-service` |
+| Model Registry | `k8s/maintenance-model-registry/` | `ghcr.io/minor2627/maintenance-model-registry` |
 
 De CI van elke service-repository pusht het image bij een push naar `main`, met de
 commit-SHA en `latest` als tag. De images bestaan dus pas nadat de pull request van
-de service is gemerged. De `ghcr-pull`-Secret komt van de Sensor
-Health-Application in dezelfde namespace; deze Applications verwijzen er alleen
-naar. De root-filesystem is read-only; `/tmp` is een `emptyDir`.
+de service is gemerged. De `ghcr-pull`-Secret wordt door de gedeelde
+`group2-slowmill-dev`-Application beheerd. De root-filesystem is read-only;
+`/tmp` is een `emptyDir`.
 
 ### Secrets
 
@@ -308,11 +306,11 @@ via de Secret `alert-service`.
 MLflow-server, alleen nodig als de RUL Inference Service een geregistreerd model
 gebruikt (`MODEL_SOURCE=mlflow` en
 `MLFLOW_TRACKING_URI=http://maintenance-model-registry`). Weglaten: haal de
-Application uit de root-`kustomization.yaml`. Eén replica met
-`strategy: Recreate`, een PVC van 2Gi (`berry-storage-block`) voor de artifacts en
-een database `mlflow` op PostgreSQL. MLflow heeft geen authenticatie: de
-NetworkPolicy laat alleen de RUL Inference Service toe; beheerders gebruiken
-`oc port-forward`.
+Model Registry-overlay uit `envs/inholland-okd/dev/kustomization.yaml`. Eén
+replica met `strategy: Recreate`, een PVC van 2Gi (`berry-storage-block`) voor
+de artifacts en een database `mlflow` op PostgreSQL. MLflow heeft geen
+authenticatie: de NetworkPolicy laat alleen de RUL Inference Service toe;
+beheerders gebruiken `oc port-forward`.
 
 ### Gedeelde resources
 
@@ -335,11 +333,12 @@ NetworkPolicy laat alleen de RUL Inference Service toe; beheerders gebruiken
 oc kustomize k8s/maintenance-rul-inference-service/overlays/inholland-okd/dev
 oc kustomize k8s/alert-service/overlays/inholland-okd/dev
 oc kustomize k8s/maintenance-model-registry/overlays/inholland-okd/dev
+oc kustomize envs/inholland-okd/dev
 ```
 
 ## Maintenance DB
 
-Application `maintenance-db-dev-deploy`, resources in `k8s/maintenance-db/`:
+Application `group2-slowmill-dev`, resources in `k8s/maintenance-db/`:
 
 - **PostgreSQL 17**: CloudNativePG-`Cluster` `maintenance-db`, één instance, opslag op
   `berry-storage-block`. Er zijn geen back-ups. De Cluster heeft `Prune=false`: Argo CD
@@ -364,7 +363,7 @@ Application ná de eerste start van de API, want de API maakt die tabellen aan.
 
 ## Maintenance API
 
-Application `maintenance-api-dev-deploy`, resources in `k8s/maintenance-api/`. Intern
+Application `group2-slowmill-dev`, resources in `k8s/maintenance-api/`. Intern
 bereikbaar op `maintenance-api.group2-slowmill-dev.svc.cluster.local:80`; er is geen Route.
 
 - De API past bij het opstarten zijn eigen EF-migration toe (schema `maintenance_api`). Tot
