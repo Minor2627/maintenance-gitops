@@ -1,0 +1,76 @@
+apiVersion: apps/v1
+kind: Deployment
+
+metadata:
+  name: maintenance-phase-tracker
+
+spec:
+  # one instance keeps the phase of every converter in memory; never two at once
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: maintenance-phase-tracker
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: maintenance-phase-tracker
+    spec:
+      # graceful shutdown: finish the current record and leave the consumer group
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: maintenance-phase-tracker
+          image: ghcr.io/minor2627/maintenance-phase-tracker
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          envFrom:
+            - configMapRef:
+                name: maintenance-phase-tracker-config
+            # Kafka login, only when the broker uses SASL
+            - secretRef:
+                name: maintenance-phase-tracker
+                optional: true
+          # startup includes reading back the phase topic (restore timeout 2m)
+          startupProbe:
+            httpGet:
+              path: /health/live
+              port: http
+            periodSeconds: 5
+            failureThreshold: 30
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: http
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: http
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 100m
+              memory: 384Mi
+            limits:
+              cpu: "1"
+              memory: 768Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities:
+              drop:
+                - ALL
+            seccompProfile:
+              type: RuntimeDefault
+          # the JVM and Tomcat write temporary files; the root filesystem is read-only
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}

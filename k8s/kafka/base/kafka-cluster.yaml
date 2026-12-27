@@ -16,6 +16,12 @@ spec:
                 app.kubernetes.io/name: maintenance-sensor-health
           - podSelector:
               matchLabels:
+                app.kubernetes.io/name: maintenance-degradation-processor
+          - podSelector:
+              matchLabels:
+                app.kubernetes.io/name: maintenance-phase-tracker
+          - podSelector:
+              matchLabels:
                 app.kubernetes.io/name: maintenance-rul-inference-service
           - podSelector:
               matchLabels:

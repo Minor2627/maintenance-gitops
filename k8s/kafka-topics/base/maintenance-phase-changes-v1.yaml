@@ -7,3 +7,6 @@ metadata:
 spec:
   partitions: 1
   replicas: 1
+  # keeps the last phase per converter, the phase tracker restores its state from it
+  config:
+    cleanup.policy: compact
