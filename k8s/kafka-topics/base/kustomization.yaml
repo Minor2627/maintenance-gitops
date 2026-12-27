@@ -10,4 +10,11 @@ resources:
   - maintenance-health-limits-v1.yaml
   - maintenance-signoffs-v1.yaml
   - maintenance-db-writer-dlq.yaml
+  - maintenance-dead-letter-v1.yaml
   - alerts.yaml
+  - maintenance-biofouling-state-v1.yaml
+  - maintenance-corrosion-state-v1.yaml
+  - maintenance-oil-degradation-state-v1.yaml
+  - maintenance-seal-wear-state-v1.yaml
+  - maintenance-miner-accumulator-state-v1.yaml
+  - maintenance-degradation-estimates-v1.yaml
