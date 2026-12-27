@@ -1,0 +1,77 @@
+apiVersion: apps/v1
+kind: Deployment
+
+metadata:
+  name: maintenance-model-registry
+
+spec:
+  # one instance; Recreate because the artifacts volume is ReadWriteOnce
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: maintenance-model-registry
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: maintenance-model-registry
+    spec:
+      containers:
+        - name: maintenance-model-registry
+          image: ghcr.io/minor2627/maintenance-model-registry
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 5000
+              protocol: TCP
+          envFrom:
+            - configMapRef:
+                name: maintenance-model-registry-config
+            # MLFLOW_BACKEND_STORE_URI; created outside Git (see README)
+            - secretRef:
+                name: maintenance-model-registry
+          # the first start runs the MLflow database migrations
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+            failureThreshold: 36
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 15
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 100m
+              memory: 512Mi
+            limits:
+              cpu: 500m
+              memory: 1Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+            seccompProfile:
+              type: RuntimeDefault
+          volumeMounts:
+            - name: artifacts
+              mountPath: /mlflow/artifacts
+            # the root filesystem is read-only; HOME is /tmp in the image
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: artifacts
+          persistentVolumeClaim:
+            claimName: maintenance-model-registry-artifacts
+        - name: tmp
+          emptyDir: {}

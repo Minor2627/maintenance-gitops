@@ -1,0 +1,37 @@
+# Routing for the shared Alert Service (ROUTING_CONFIG). On OpenShift this file comes from the
+# ConfigMap `alert-service-routing`; the addresses below are placeholders (example.org).
+#
+# Order of handling per alert: severity -> filter -> dedup -> recipients -> e-mail.
+
+# Severity when the producer sends none (only RULBreach sends one). Either a fixed value, or a
+# value that depends on an alert attribute (see the adapters for the attribute names).
+default_severity: warning
+severity:
+  Overload: critical          # Degradation Processor, F002
+  SensorStatus: warning       # Sensor Health
+  ModeChange:                 # Phase Tracker PHASE_CHANGED, F003
+    attribute: to_phase
+    values:
+      SAFE: critical
+      STORM: warning
+    default: info
+
+# Optional filters: drop alerts of a type unless the attribute has one of the values.
+# Off by default: F003 asks for a mail on every mode change.
+filters: {}
+#  ModeChange:
+#    attribute: to_phase
+#    values: [SAFE, STORM, ONDERHOUD]
+
+# Recipients. Every matching route adds its recipients (no duplicates).
+# Match fields (all optional): team, types, severities. recipients is required.
+routes:
+  - team: maintenance
+    types: [Overload, SensorStatus, RULBreach]
+    recipients: [maintenance-engineers@example.org]
+  - team: maintenance
+    types: [ModeChange]
+    recipients: [maintenance-engineers@example.org, operators@example.org]
+  - team: maintenance
+    severities: [critical]
+    recipients: [duty-engineer@example.org]

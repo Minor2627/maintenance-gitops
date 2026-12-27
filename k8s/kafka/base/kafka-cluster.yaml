@@ -22,6 +22,12 @@ spec:
                 app.kubernetes.io/name: maintenance-phase-tracker
           - podSelector:
               matchLabels:
+                app.kubernetes.io/name: maintenance-rul-inference-service
+          - podSelector:
+              matchLabels:
+                app.kubernetes.io/name: alert-service
+          - podSelector:
+              matchLabels:
                 app.kubernetes.io/name: maintenance-api
           - podSelector:
               matchLabels:

@@ -1,0 +1,112 @@
+# Mailpit: SMTP server for the dev environment. It catches every mail of the Alert Service
+# and shows it in a web UI; nothing is delivered to a real mailbox. Mails are kept in /tmp
+# and are gone after a restart. A real SMTP server is a production setting.
+#
+# Listed in the overlay and not in the base: the labels of the base would rename these pods
+# to alert-service.
+apiVersion: apps/v1
+kind: Deployment
+
+metadata:
+  name: mailpit
+  labels:
+    app.kubernetes.io/name: mailpit
+
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: mailpit
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: mailpit
+    spec:
+      containers:
+        - name: mailpit
+          image: axllent/mailpit:v1.27.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: smtp
+              containerPort: 1025
+              protocol: TCP
+            - name: http
+              containerPort: 8025
+              protocol: TCP
+          livenessProbe:
+            httpGet:
+              path: /livez
+              port: http
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+            seccompProfile:
+              type: RuntimeDefault
+          # the root filesystem is read-only; Mailpit keeps its mails in a temporary file
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+
+metadata:
+  name: mailpit
+  labels:
+    app.kubernetes.io/name: mailpit
+
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: mailpit
+  ports:
+    - name: smtp
+      port: 1025
+      targetPort: smtp
+      protocol: TCP
+    - name: http
+      port: 8025
+      targetPort: http
+      protocol: TCP
+
+# Example: Route for the web UI, to show the mails during a demo. The UI has no login and
+# shows every mail, so only enable it for the demo. Without a Route:
+#   oc port-forward svc/mailpit 8025:8025 -n group2-slowmill-dev
+#
+# ---
+# apiVersion: route.openshift.io/v1
+# kind: Route
+#
+# metadata:
+#   name: mailpit
+#   labels:
+#     app.kubernetes.io/name: mailpit
+#
+# spec:
+#   to:
+#     kind: Service
+#     name: mailpit
+#   port:
+#     targetPort: http
+#   tls:
+#     termination: edge
+#     insecureEdgeTerminationPolicy: Redirect
