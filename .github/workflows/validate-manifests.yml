@@ -22,12 +22,12 @@ jobs:
           tar xzf kubeconform.tar.gz kubeconform
           sudo mv kubeconform /usr/local/bin/
 
-      - name: Validate every overlay and the root
+      - name: Validate every overlay, environment and the root
         run: |
           set -uo pipefail
           CAT='https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
           rc=0
-          for d in k8s/*/overlays/*/* .; do
+          for d in k8s/*/overlays/*/* envs/*/* .; do
             echo "== $d"
             kustomize build "$d" | kubeconform -strict -summary -schema-location default -schema-location "$CAT" - || rc=1
           done

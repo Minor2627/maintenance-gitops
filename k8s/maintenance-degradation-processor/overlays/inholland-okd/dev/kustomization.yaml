@@ -9,7 +9,7 @@ resources:
 configMapGenerator:
   - name: maintenance-degradation-processor-config
     literals:
-      - Kafka__BootstrapServers=maintenance-kafka-kafka-bootstrap:9092
+      - Kafka__BootstrapServers=event-bus-kafka-bootstrap.group7-slowmill-dev.svc.cluster.local:9092
       - Kafka__GroupId=degradation-processor
       - Kafka__TelemetryTopic=maintenance.sensor-status.v1
       - Kafka__AlertsTopic=alerts

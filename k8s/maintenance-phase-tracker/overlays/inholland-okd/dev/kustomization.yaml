@@ -3,8 +3,7 @@ kind: Kustomization
 
 namespace: group2-slowmill-dev
 
-# The ghcr-pull SealedSecret is managed by the maintenance-sensor-health application in the same namespace;
-# a second application managing it would make the two fight over it.
+# The ghcr-pull SealedSecret is managed by the shared group2-slowmill-dev Application.
 resources:
   - ../../../base
 
@@ -13,7 +12,7 @@ configMapGenerator:
     literals:
       # Kafka off until the telemetry topic exists; then set true and add TELEMETRY_TOPIC
       - KAFKA_ENABLED=false
-      - KAFKA_BOOTSTRAP_SERVERS=maintenance-kafka-kafka-bootstrap:9092
+      - KAFKA_BOOTSTRAP_SERVERS=event-bus-kafka-bootstrap.group7-slowmill-dev.svc.cluster.local:9092
       - KAFKA_SECURITY_PROTOCOL=PLAINTEXT
       - PHASE_TOPIC=maintenance.phase-changes.v1
       - LOG_LEVEL=INFO

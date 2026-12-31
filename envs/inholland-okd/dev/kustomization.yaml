@@ -1,0 +1,13 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - autoscaling.yaml
+  - ../../../k8s/maintenance-sensor-health/overlays/inholland-okd/dev
+  - ../../../k8s/maintenance-degradation-processor/overlays/inholland-okd/dev
+  - ../../../k8s/maintenance-phase-tracker/overlays/inholland-okd/dev
+  - ../../../k8s/maintenance-db/overlays/inholland-okd/dev
+  - ../../../k8s/maintenance-api/overlays/inholland-okd/dev
+  - ../../../k8s/maintenance-rul-inference-service/overlays/inholland-okd/dev
+  - ../../../k8s/alert-service/overlays/inholland-okd/dev
+  - ../../../k8s/maintenance-model-registry/overlays/inholland-okd/dev
