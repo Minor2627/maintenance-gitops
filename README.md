@@ -129,7 +129,7 @@ ConfigMap:
 | `Kafka__PhaseTopic` | `maintenance.phase-changes.v1` |
 | `Kafka__DataTopic` | `maintenance.sensor-status.v1` |
 | `Kafka__AlertsTopic` | `alerts` |
-| `Kafka__DeadLetterTopic` | `maintenance.dead-letter.v1` |
+| `Kafka__DeadLetterTopic` | `maintenance.dlq` |
 
 Kafka wordt gehost door `event-bus` in `Minor2627/data-layer-gitops`, namespace
 `group7-slowmill-dev`. De bootstrap-service is
