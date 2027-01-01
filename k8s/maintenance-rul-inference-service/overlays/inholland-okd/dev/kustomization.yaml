@@ -12,7 +12,7 @@ configMapGenerator:
     literals:
       - KAFKA_BOOTSTRAP_SERVERS=event-bus-kafka-bootstrap.group7-slowmill-dev.svc.cluster.local:9092
       - KAFKA_SECURITY_PROTOCOL=PLAINTEXT
-      - ALERTS_TOPIC=alerts
+      - ALERTS_TOPIC=alerts.v1
       # read by the Maintenance-DB writer, which stores the forecasts in PostgreSQL
       - RUL_FORECASTS_TOPIC=maintenance.rul-forecasts.v1
       # builtin: the trend model inside the service; the Model Registry is not contacted

@@ -14,7 +14,7 @@ configMapGenerator:
       - Kafka__GroupId=sensor-health
       - Kafka__PhaseTopic=maintenance.phase-changes.v1
       - Kafka__DataTopic=maintenance.sensor-status.v1
-      - Kafka__AlertsTopic=alerts
+      - Kafka__AlertsTopic=alerts.v1
       - Kafka__DeadLetterTopic=maintenance.dlq
 
 images:
