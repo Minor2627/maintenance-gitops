@@ -12,7 +12,7 @@ configMapGenerator:
       - Kafka__BootstrapServers=event-bus-kafka-bootstrap.group7-slowmill-dev.svc.cluster.local:9092
       - Kafka__GroupId=degradation-processor
       - Kafka__TelemetryTopic=maintenance.sensor-status.v1
-      - Kafka__AlertsTopic=alerts
+      - Kafka__AlertsTopic=alerts.v1
       - Kafka__BiofoulingStateTopic=maintenance.biofouling-state.v1
       - Kafka__CorrosionStateTopic=maintenance.corrosion-state.v1
       - Kafka__OilDegradationStateTopic=maintenance.oil-degradation-state.v1

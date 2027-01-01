@@ -128,8 +128,8 @@ ConfigMap:
 | `Kafka__GroupId` | `sensor-health` |
 | `Kafka__PhaseTopic` | `maintenance.phase-changes.v1` |
 | `Kafka__DataTopic` | `maintenance.sensor-status.v1` |
-| `Kafka__AlertsTopic` | `alerts` |
-| `Kafka__DeadLetterTopic` | `maintenance.dead-letter.v1` |
+| `Kafka__AlertsTopic` | `alerts.v1` |
+| `Kafka__DeadLetterTopic` | `maintenance.dlq` |
 
 Kafka wordt gehost door `event-bus` in `Minor2627/data-layer-gitops`, namespace
 `group7-slowmill-dev`. De bootstrap-service is
@@ -146,7 +146,7 @@ De Degradation Processor gebruikt deze configuratie:
 | `Kafka__BootstrapServers` | `event-bus-kafka-bootstrap.group7-slowmill-dev.svc.cluster.local:9092` |
 | `Kafka__GroupId` | `degradation-processor` |
 | `Kafka__TelemetryTopic` | `maintenance.sensor-status.v1` |
-| `Kafka__AlertsTopic` | `alerts` |
+| `Kafka__AlertsTopic` | `alerts.v1` |
 | `Kafka__BiofoulingStateTopic` | `maintenance.biofouling-state.v1` |
 | `Kafka__CorrosionStateTopic` | `maintenance.corrosion-state.v1` |
 | `Kafka__OilDegradationStateTopic` | `maintenance.oil-degradation-state.v1` |
@@ -255,7 +255,7 @@ als SealedSecret) vóórdat de Application wordt gesynchroniseerd:
 ### RUL Inference Service
 
 Leest schade en fasehistorie uit PostgreSQL (Maintenance-DB) en publiceert de
-voorspellingen op `maintenance.rul-forecasts.v1` en `RULBreach`-alerts op `alerts`.
+voorspellingen op `maintenance.rul-forecasts.v1` en `RULBreach`-alerts op `alerts.v1`.
 De service schrijft niet in de database: de DB writer van Maintenance-DB slaat de
 voorspellingen op. De login in `DATABASE_URL` heeft alleen leesrollen
 (`registry_reader`, `phase_reader`, `fatigue_reader`, `rul_reader`). Probes:
@@ -265,13 +265,13 @@ voorspellingen op. De login in `DATABASE_URL` heeft alleen leesrollen
 |---|---|
 | `KAFKA_BOOTSTRAP_SERVERS` | `event-bus-kafka-bootstrap.group7-slowmill-dev.svc.cluster.local:9092` |
 | `KAFKA_SECURITY_PROTOCOL` | `PLAINTEXT` |
-| `ALERTS_TOPIC` | `alerts` |
+| `ALERTS_TOPIC` | `alerts.v1` |
 | `RUL_FORECASTS_TOPIC` | `maintenance.rul-forecasts.v1` |
 | `MODEL_SOURCE` | `builtin` (het ingebouwde trendmodel; de Model Registry wordt niet aangeroepen) |
 
 ### Alert Service
 
-Leest `alerts` en `maintenance.phase-changes.v1` en verstuurt e-mail. Eén replica:
+Leest `alerts.v1` en `maintenance.phase-changes.v1` en verstuurt e-mail. Eén replica:
 de deduplicatie staat in het geheugen. Probes: `/health/live` en `/health/ready`.
 
 | Instelling | Waarde |
@@ -280,7 +280,7 @@ de deduplicatie staat in het geheugen. Probes: `/health/live` en `/health/ready`
 | `KAFKA_SECURITY_PROTOCOL` | `PLAINTEXT` |
 | `GROUP_ID` | `alert-service` |
 | `KAFKA_AUTO_OFFSET_RESET` | `latest` |
-| `ALERTS_TOPIC` | `alerts` |
+| `ALERTS_TOPIC` | `alerts.v1` |
 | `PHASE_TOPIC` | `maintenance.phase-changes.v1` |
 | `SMTP_HOST`, `SMTP_PORT` | `mailpit`, `1025` |
 | `SMTP_STARTTLS` | `false` |

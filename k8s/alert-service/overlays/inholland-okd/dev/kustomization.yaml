@@ -16,7 +16,7 @@ configMapGenerator:
       - GROUP_ID=alert-service
       # a new consumer group must not mail the whole alert history
       - KAFKA_AUTO_OFFSET_RESET=latest
-      - ALERTS_TOPIC=alerts
+      - ALERTS_TOPIC=alerts.v1
       - PHASE_TOPIC=maintenance.phase-changes.v1
       # dev: Mailpit (mailpit.yaml) catches every mail; a real SMTP server is a production setting
       - SMTP_HOST=mailpit
